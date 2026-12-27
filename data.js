@@ -14,7 +14,7 @@ const ERAS = [
 
 const START_POINTS = 120; // [기획서]
 const WEEK_GOAL = 30;     // [기획서] 주간 공부 목표
-const CUP_NEED = 23;      // [기획서] 주간 대회 참가 기준. 이번 주에 할 공부가 이보다 적으면 그 4분의 3을 하면 됩니다(cupNeed)
+const CUP_NEED = 15;      // 주간 대회 참가 기준의 최댓값. 이번 주에 할 공부의 절반을 하면 됩니다(cupNeed). 기획서는 23개
 const MAX_TURN = 10;      // [기획서]
 
 // [기획서] 미션 보상. study 항목만 주간 공부 달성률에 들어갑니다.

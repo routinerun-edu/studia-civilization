@@ -339,3 +339,10 @@ h3{font-size:20px;margin-top:6px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .way{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px}.way li{color:#5b6b7c}.way li.ok{color:#1f7a4c;font-weight:800}
+
+/* 대회에서 이길 확률 */
+.odds { width: 100%; border-collapse: collapse; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.odds th, .odds td { padding: 9px 8px; text-align: right; border-bottom: 1px solid #0002; }
+.odds th { font-size: .85em; }
+.odds th:first-child, .odds td:first-child { text-align: left; }
+.odds .now td { background: var(--gold); font-weight: 700; }

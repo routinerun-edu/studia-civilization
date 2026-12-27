@@ -229,7 +229,7 @@
       const low = counts.reduce((a, b) => (b[1] < a[1] ? b : a)), top = counts.reduce((a, b) => (b[1] > a[1] ? b : a));
       return ['오늘의 공부', '실제로 마친 것만 눌러요', list('attend') + `<button type="button" class="task mood" data-act="mood">${thermo(mood?.t)}<span>오늘 마음 온도<small>${mood ? moodName(mood.t) : '내 마음은 지금 몇 도일까요?'}</small></span><em>${mood ? mood.t + '도' : '고르기'}</em></button>` + (s.plan ? '' : `<div class="note">공부할 과목과 요일을 정하면 오늘 할 공부만 먼저 보여 줘요.</div>`) + plans.map(task).join('') + (plans.length || given.length ? '' : '<div class="note"><b>오늘은 쉬는 날이에요.</b> 하고 싶은 공부가 있으면 골라 보세요.</div>') + `<h3>선생님이 내 준 공부</h3>` + (given.length ? given.map(hand).join('') : '<div class="note">선생님이 EBS나 숙제를 내 주면 여기에 나와요.</div>') +
         `<div class="row">${btn('editplan', '', s.plan ? '공부 일정 바꾸기' : '공부 일정 정하기', 'btn alt')}${btn('records', '', '내 기록 보기', 'btn alt')}</div>` + (more.length ? `<h3>더 해도 좋아요</h3>` + more.map(task).join('') : '') + `<h3>생활습관</h3>` + list('habit') +
-        `<h3>이번 주 공부 ${wc}/${cupNeed(s)}</h3><div class="note">${wc >= cupNeed(s) ? '주간 대회에 나갈 수 있어요!' : `<b>${cupNeed(s) - wc}개</b> 더 하면 주간 대회에 나갈 수 있어요.`} 생활습관과 출석은 세지 않아요.</div>
+        `<h3>이번 주 공부 ${wc}/${cupNeed(s)}</h3><div class="note">${wc >= cupNeed(s) ? '주간 대회에 나갈 수 있어요!' : `<b>${cupNeed(s) - wc}개</b> 더 하면 주간 대회에 나갈 수 있어요.`} 생활습관과 출석은 세지 않아요.${canFight(s) && !s.cups[cupKey(s)] ? '<br>' + oddsLine(cupOdds(s)) : ''}</div>
         <div class="week">${days.map((d, i) => `<div class="${d === now ? 'now' : ''}">${'월화수목금토일'[i]}<b>${(s.log[d] || []).filter(isStudy).length || '·'}</b></div>`).join('')}</div>
         <h3>내 문명의 힘</h3>${counts.map(([a, n]) => `<div class="meter ${a === low[0] && top[1] ? 'low' : ''}"><span>${a.name}</span>${bar(n / 5 * 100)}<span>${n}회</span></div>`).join('')}
         <div class="note">${top[1] ? `<b>${top[0].from}</b> 덕분에 ${top[0].use}의 힘이 자랐어요. 다음에는 <b>${low[0].from}</b>도 해 보면 ${low[0].use}의 힘이 자라요.` : '이번 주 첫 공부를 하면 여기에 힘이 쌓여요.'}</div><p class="small">공부한 횟수이며 실력을 뜻하지 않아요. 친구에게는 보이지 않아요.</p>`];
@@ -259,9 +259,11 @@
     },
     cup() {
       const k = cupBlock(s), wc = weekCount(s), r = s.cups[cupKey(s)];
+      const odds = canFight(s) && !r ? cupOdds(s) : null;
       return ['주간 대회', `모든 문명이 ${TEACHER_ISLE}에서 만나요`, `<div class="note">일주일에 한 번, 마을에 생긴 문제를 누가 가장 지혜롭게 푸는지 겨뤄요. 공부 실천이 가장 큰 점수예요.</div>
         <h3>이번 주 공부 ${wc}/${cupNeed(s)}</h3><div class="meter" style="grid-template-columns:1fr">${bar(wc / cupNeed(s) * 100)}</div>
         ${r ? `<div class="note">이번 주 결과: <b>${r.rank}등, ${r.score}점</b>. 다음 주 월요일에 다시 열려요.</div>` : k ? `<div class="note">${k}.</div>` : ''}
+        ${odds ? `<h3>이길 확률</h3><div class="note">${oddsLine(odds)}</div><table class="odds"><tr><th>이번 주 공부</th><th>1등</th><th>3등 안</th></tr>${odds.rows.map((o, i) => `<tr class="${i ? '' : 'now'}"><td>${i || !odds.ready ? '' : '지금 '}${o.n}개</td><td>${o.first}%</td><td>${o.top3}%</td></tr>`).join('')}</table><p class="small">지금 내 건물과 연구로 계산했어요. 문제의 답을 아무거나 골랐을 때라서, 잘 고르면 더 올라요.</p>` : ''}
         ${btn('cup', 'real', '정식 대회 참가', 'btn wide', !!k)}${btn('cup', 'practice', '연습해 보기', 'btn alt wide', !canFight(s))}
         <h3>점수는 이렇게 매겨요</h3>${[['공부 실천', 40], ['건물 종류', 20], ['연구한 기술', 22], ['문제 풀이 전략', 18]].map(([n, v]) => `<div class="meter" style="grid-template-columns:110px 1fr 44px"><span>${n}</span>${bar(v / 40 * 100)}<span>${v}점</span></div>`).join('')}
         <p class="small">친구 점수는 예시예요. 대회 결과는 성적을 뜻하지 않아요.</p>`];
@@ -300,6 +302,12 @@
     const last = r.day === dateKey(addDays(todayDate(s), -1));
     if (!r.p && !r.b.length && !r.t.length) return met.length ? meetInfo(met) : null;
     play('coin'); modal(`${heroArt('buddy/' + s.tribe)}<h2>${last ? '하루 사이 이만큼 발전했어요!' : '지난번에 이만큼 발전했어요!'}</h2><div class="daycard"><b>${dayName(r.day)}</b><em>+${r.p}P</em>${learnt(r)}${grown(r)}</div>${goalsHtml('다음 목표')}${met.length ? btn('meetnext', met.join(), '좋아요', 'btn wide') : btn('ok', '', '오늘도 시작하기', 'btn wide')}`);
+  }
+
+  // ── 주간 대회에서 이길 확률 ──
+  function oddsLine({ now, key, up, ready }) {
+    const what = key === 'first' ? '1등 할 확률' : '3등 안에 들 확률', at = `${ready ? '지금' : `공부 ${now.n}개로`} 대회에 나가면 ${what}은 <b>${now[key]}%</b>예요.`;
+    return up ? `${at} 공부를 <b>${up.n - now.n}개</b> 더 하면 <b>${up[key]}%</b>로 올라요!` : at + (now[key] < 95 ? ' 건물을 짓고 연구를 하면 더 올라요.' : '');
   }
 
   // ── 공부 과목과 일정 ──
