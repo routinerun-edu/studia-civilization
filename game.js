@@ -26,8 +26,8 @@ function weekDays(s) {
 }
 
 function newState(tribe, name) {
-  const s = { v: 2, tribe, name, points: START_POINTS, growth: 0, techs: [], town: [], gear: {}, log: {}, goal: null, cups: {}, teacher: {}, help: {}, record: { win: 0, draw: 0, lose: 0 } };
-  s.world = newWorld(s);
+  const s = { v: 2, tribe, name, points: START_POINTS, growth: 0, techs: [], town: [], gear: {}, log: {}, days: {}, weeks: {}, months: {}, start: null, seen: null, plan: null, goal: null, cups: {}, teacher: {}, help: {}, record: { win: 0, draw: 0, lose: 0 } };
+  s.start = s.seen = today(s); s.world = newWorld(s);
   return s;
 }
 
@@ -50,6 +50,7 @@ function cleanState(o) {
   for (const g of GEARS) { const n = Math.min(g.lv.length, num(o.gear?.[g.id])); if (n) s.gear[g.id] = n; }
   for (const [k, v] of Object.entries(o.log || {}))
     if (/^\d{4}-\d\d-\d\d$/.test(k) && Array.isArray(v)) s.log[k] = MISSIONS.filter(m => v.includes(m.id)).map(m => m.id);
+  cleanRecords(s, o);
   for (const [k, v] of Object.entries(o.cups || {}))
     if (/^\d{4}-\d\d-\d\d$/.test(k) && v) s.cups[k] = { score: num(v.score), rank: num(v.rank) };
   for (const [k, v] of Object.entries(o.teacher || {}))
@@ -75,7 +76,8 @@ function doMission(s, id) {
   const before = eraOf(s.growth);
   (s.log[k] ||= []).push(id);
   s.points += m.p; s.growth += m.p;
-  return { gain: m.p, eraUp: eraOf(s.growth) > before };
+  const eraUp = eraOf(s.growth) > before, d = dayOf(s); d.p += m.p; if (eraUp) d.e = eraOf(s.growth);
+  return { gain: m.p, eraUp };
 }
 function undoMission(s, id) {
   const m = byId(MISSIONS, id), list = doneToday(s);
@@ -84,7 +86,7 @@ function undoMission(s, id) {
   if (eraOf(s.growth - m.p) < eraOf(s.growth)) return '새 시대에 들어온 뒤에는 이 미션을 취소할 수 없어요.';
   if (Math.floor((s.growth - m.p) / PLOT_COST) < flagsUsed(s)) return '이 미션으로 받은 깃발로 이미 땅을 넓혔어요.';
   list.splice(list.indexOf(id), 1);
-  s.points -= m.p; s.growth -= m.p;
+  s.points -= m.p; s.growth -= m.p; dayOf(s).p -= m.p;
   return null;
 }
 const isStudy = id => byId(MISSIONS, id)?.kind === 'study';
@@ -111,7 +113,7 @@ function build(s, id, x, y) {
   const b = byId(BUILDINGS, id);
   if (buildBlock(s, b) || !isFree(s, id, x, y)) return false;
   s.points -= b.cost; // 누적 성장은 줄지 않습니다.
-  s.town.push({ id, x, y });
+  s.town.push({ id, x, y }); dayOf(s).b.push(id);
   return true;
 }
 
@@ -138,7 +140,7 @@ function research(s, id) {
   const t = byId(TECHS, id);
   if (techStatus(s, t) !== 'open') return false;
   s.points -= t.cost;
-  s.techs.push(id);
+  s.techs.push(id); dayOf(s).t.push(id);
   if (s.goal === id) s.goal = null;
   return true;
 }
@@ -177,8 +179,10 @@ function army(s) {
 }
 
 // 선생님 대전과 도움 보내기
-const studyLeft = s => MISSIONS.filter(m => m.kind === 'study' && !doneToday(s).includes(m.id));
-const teacherBlock = s => s.teacher[today(s)] ? '오늘은 이미 겨뤘어요. 내일 또 만나요!' : studyLeft(s).length ? `오늘 공부 ${studyLeft(s).length}개를 더 마치면 만날 수 있어요` : null;
+// 오늘 할 공부. 공부 일정을 정했으면 오늘 요일의 과목만, 아니면 모든 과목입니다.
+const planToday = s => MISSIONS.filter(m => m.kind === 'study' && (!s.plan || s.plan[m.id]?.includes((todayDate(s).getDay() + 6) % 7)));
+const studyLeft = s => planToday(s).filter(m => !doneToday(s).includes(m.id));
+const teacherBlock = s => s.teacher[today(s)] ? '오늘은 이미 겨뤘어요. 내일 또 만나요!' : studyLeft(s).length ? `오늘 공부 ${studyLeft(s).length}개를 더 마치면 만날 수 있어요` : !doneToday(s).some(isStudy) ? '오늘은 쉬는 날이에요. 공부를 1개 하면 만날 수 있어요' : null;
 const helpTotal = s => Object.entries(s.help).filter(([d]) => d.slice(0, 7) === today(s).slice(0, 7)).reduce((a, [, v]) => a + v.length * HELP_STEP, 0);
 const helpBlock = (s, id) => (s.help[today(s)] || []).includes(id) ? '오늘은 이미 도움을 보냈어요' : !doneToday(s).some(isStudy) ? '오늘 공부를 1개 마치면 보낼 수 있어요' : null;
 function sendHelp(s, id) {
@@ -354,7 +358,7 @@ function bestPlot(s) {
 }
 function claim(s, k) {
   if (flagsLeft(s) < 1 || !openPlots(s.world, 'me').includes(k)) return null;
-  s.world.own[k] = 'me';
+  s.world.own[k] = 'me'; dayOf(s).l++;
   return { land: landmark(k), met: greet(s) };
 }
 // 더 넓힐 땅이 없을 때는 깃발로 내 땅을 꾸밉니다.
@@ -422,8 +426,9 @@ function trialState(era, tribe) {
   s.trial = true; s.dayOffset = 0; s.growth = ERAS[era].at; s.points = era ? 400 : START_POINTS;
   s.techs = TECHS.filter(t => t.era < era).map(t => t.id);
   BUILDINGS.filter(b => b.era < era).forEach(b => s.town.push(settle(s, b.id)));
+  if (era > 2) s.town.push(settle(s, 'hut')); // 모두 일할 만큼 주민을 채웁니다.
   for (const g of GEARS) { const n = g.lv.filter(l => l[0] < era).length; if (n) s.gear[g.id] = n; }
   while (flagsLeft(s) > 2) claim(s, bestPlot(s));
-  s.trialWeek = { week: weekDays(s)[0], n: era ? 22 : 0 };
+  s.trialWeek = { week: weekDays(s)[0], n: era ? 22 : 0 }; s.days = {};
   return s;
 }
