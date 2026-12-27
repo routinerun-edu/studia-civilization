@@ -1,0 +1,135 @@
+// 별빛 결전의 규칙. 주사위로 순서를 정한 뒤, 바퀴마다 모두 동시에 할 일을 정하고(plans) 스타트를 누르면 순서대로 움직입니다. 화면은 mini.js에 있습니다.
+// 지금은 선생님과 하는 미니 결전(MINI)만 쓰지만, 판과 사람 수를 바꿔 주간 결전에도 쓸 수 있습니다.
+const hx = (q, r) => q + ',' + r, hexFar = (a, b) => (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[0] + a[1] - b[0] - b[1])) / 2, sameHex = (a, b) => a[0] === b[0] && a[1] === b[1];
+const hexDisc = n => { const out = []; for (let r = -n; r <= n; r++) for (let q = -n; q <= n; q++) if (Math.abs(q + r) <= n) out.push([q, r]); return out; };
+const MINI = { tiles: hexDisc(2), homes: [[-2, 0], [2, 0]], stars: [[0, 0], [1, -2], [-1, 2], [-1, 1], [1, -1]], wood: ['-1,0', '1,0'], hill: ['2,-2', '-2,2'], rounds: 10, open: 3 };
+const PLAN_TIME = [90, 60]; // 할 일을 정하는 시간(초). 첫 바퀴와 그다음 바퀴. 10바퀴에 보는 시간을 더해 15분 안팎입니다.
+const ROLES = ['guard', 'rush', 'bow'], BEATS = { rush: 'bow', bow: 'guard', guard: 'rush' }, STEPS = { guard: 1, rush: 2, bow: 1 };
+// 마을 카드. 앞에서부터 두 장까지 가져갑니다.
+const TOWN_CARDS = [
+  { id: 'train', name: '기차', art: 'building/train', need: ['train'], text: '고른 부대가 이번에 2칸 더 가요' },
+  { id: 'farm', name: '농장', art: 'building/farm', need: ['farm', 'well'], text: '쉬는 부대가 바로 나와요' },
+  { id: 'hut', name: '오두막', art: 'building/hut', need: ['hut', 'fire'], text: '고른 부대가 한 번 져도 하트를 지켜요' },
+  { id: 'lab', name: '연구소', art: 'building/lab', need: ['library', 'lab'], text: '상대가 숨긴 카드를 모두 봐요' },
+];
+
+function newStar(s) {
+  const era = eraOf(s.growth), arm = id => [1, 2, 2, 3][gearLv(s, id)], own = id => s.town.some(b => b.id === id);
+  const P = [
+    { hearts: army(s).hp >= 40 ? 3 : 2, arms: { guard: arm('buckler'), rush: arm('axe'), bow: arm('banner') }, study: 2, town: TOWN_CARDS.filter(c => c.need.every(own)).slice(0, 2).map(c => c.id) },
+    { hearts: era > 2 ? 3 : 2, arms: era > 1 ? { guard: 2, rush: 2, bow: 2 } : { guard: 1, rush: 1, bow: 1 }, study: 2, town: [] },
+  ].map(p => ({ ...p, land: 0, win: 0 }));
+  const b = { round: 1, first: 0, dice: null, P, flags: {}, plans: [[], []], over: false, U: P.flatMap((p, i) => ROLES.map(role => ({ p: i, role, at: MINI.homes[i], hp: p.hearts, rest: 0, card: 0, more: 0, safe: false, seen: false }))) };
+  return b;
+}
+// 주사위. 같은 수가 나오면 다시 굴립니다. 큰 수가 먼저이고, 바퀴마다 순서를 뒤집습니다.
+function rollDice(b, rnd = Math.random) { let d; do d = b.P.map(() => 1 + Math.floor(rnd() * 6)); while (d[0] === d[1]); b.dice = d; b.first = d[0] > d[1] ? 0 : 1; }
+const orderOf = b => ((b.first + b.round) % 2 ? [0, 1] : [1, 0]);
+const starAt = x => { const i = MINI.stars.findIndex(a => sameHex(a, x)); return i < 0 ? 0 : i ? 2 : 4; };
+const starWorth = (b, x) => (starAt(x) === 4 && b.round < MINI.open ? 0 : starAt(x));
+const scoreOf = (b, i) => b.P[i].land + b.P[i].win;
+const unitAt = (b, x, p) => b.U.find(u => u.p === p && !u.rest && sameHex(u.at, x));
+const isHome = x => MINI.homes.findIndex(h => sameHex(h, x));
+const bowNear = (b, u, at = u.at) => (b.U.some(a => a !== u && a.p === u.p && a.role === 'bow' && !a.rest && hexFar(a.at, at) === 1) ? 1 : 0);
+// 겨루는 힘. 지키는 쪽은 수비대와 숲의 도움을 받습니다. 쏠 때는 옆의 궁수대가 돕지 않습니다.
+function powerOf(b, u, foe, kind, card = u.card) {
+  const guarding = kind === 'defend' || kind === 'shot', near = kind === 'shoot' || kind === 'shot' ? 0 : kind === 'attack' ? bowNear(b, u, foe.at) : bowNear(b, u);
+  return 3 + (BEATS[u.role] === foe.role ? 2 : 0) + (guarding && u.role === 'guard' ? 1 : 0) + (guarding && MINI.wood.includes(hx(...u.at)) ? 1 : 0) + near + card;
+}
+// 정해 둔 일을 마친 뒤에 있을 자리
+const planOf = (b, u) => b.plans[u.p].find(o => o.u === b.U.indexOf(u));
+const aheadOf = (b, u) => { const o = planOf(b, u); return o && o.kind !== 'shoot' ? o.at : u.at; };
+// 이 부대가 할 수 있는 일: 가기, 겨루기, 쏘기
+function choicesOf(b, u) {
+  const out = []; if (u.rest) return out;
+  for (const x of MINI.tiles) {
+    const d = hexFar(u.at, x), h = isHome(x); if (!d) continue;
+    const foe = b.U.find(a => a.p !== u.p && !a.rest && sameHex(a.at, x)), can = d <= STEPS[u.role] + u.more;
+    if (foe) { if (h < 0 && can) out.push({ kind: 'fight', at: x, foe }); if (h < 0 && u.role === 'bow' && d <= (MINI.hill.includes(hx(...u.at)) ? 3 : 2)) out.push({ kind: 'shoot', at: x, foe }); }
+    else if (can && (h < 0 || h === u.p) && (h === u.p || !b.U.some(a => a !== u && a.p === u.p && !a.rest && sameHex(aheadOf(b, a), x)))) out.push({ kind: 'move', at: x });
+  }
+  return out;
+}
+function plantFlag(b, u) { if (starAt(u.at) && !u.rest) { const k = hx(...u.at), was = b.flags[k]; b.flags[k] = u.p; return was !== u.p; } return false; }
+function hurt(b, u, home) {
+  if (u.safe) u.safe = false; else u.hp--;
+  if (u.hp <= 0) { u.rest = 2; u.at = MINI.homes[u.p]; u.card = u.more = 0; return true; }
+  if (home) u.at = MINI.homes[u.p];
+  return false;
+}
+// 부대 하나의 일을 하고, 화면이 보여 줄 내용을 돌려줍니다.
+function starAct(b, u, c) {
+  const ev = { kind: c.kind, u, foe: c.foe, from: u.at, to: c.at };
+  if (c.kind === 'move') { u.at = c.at; u.more = 0; ev.flag = plantFlag(b, u); return ev; }
+  const shoot = c.kind === 'shoot', foe = c.foe; ev.foeFrom = foe.at;
+  ev.power = [powerOf(b, u, foe, shoot ? 'shoot' : 'attack'), powerOf(b, foe, u, shoot ? 'shot' : 'defend')]; ev.cards = [u.card, foe.card];
+  u.card = foe.card = u.more = 0; foe.seen = false;
+  const [x, y] = ev.power; ev.won = x > y ? u.p : x < y && !shoot ? foe.p : -1;
+  if (ev.won >= 0) b.P[ev.won].win++;
+  if (x > y) { ev.down = hurt(b, foe, !shoot); if (!shoot) { u.at = c.at; ev.flag = plantFlag(b, u); } }
+  else if (x < y && !shoot) ev.down = hurt(b, u, false);
+  return ev;
+}
+function hideCard(b, u, kind) {
+  const p = b.P[u.p]; if (u.card || u.rest) return false;
+  if (kind === 'study') { if (!p.study) return false; p.study--; u.card = 2; } else { if (!p.arms[u.role]) return false; u.card = p.arms[u.role]; p.arms[u.role] = 0; }
+  u.seen = false; return true;
+}
+function townCard(b, id, u) {
+  const p = b.P[0]; if (!p.town.includes(id)) return '이미 쓴 카드예요.';
+  if (id === 'train') { if (!u || u.rest) return '움직일 부대를 먼저 골라요.'; u.more = 2; }
+  if (id === 'hut') { if (!u || u.rest) return '지켜 줄 부대를 먼저 골라요.'; u.safe = true; }
+  if (id === 'farm') { const r = b.U.find(a => !a.p && a.rest); if (!r) return '쉬는 부대가 있을 때 쓸 수 있어요.'; r.rest = 0; r.hp = p.hearts; }
+  if (id === 'lab') { const l = b.U.filter(a => a.p && a.card); if (!l.length) return '상대가 숨긴 카드가 아직 없어요.'; l.forEach(a => { a.seen = true; }); }
+  p.town = p.town.filter(x => x !== id); return null;
+}
+// 할 일 정하기. 같은 부대를 다시 정하면 새로 정한 것이 마지막 순서가 됩니다.
+function setPlan(b, u, c) { const i = b.U.indexOf(u); b.plans[u.p] = b.plans[u.p].filter(o => o.u !== i); if (c) b.plans[u.p].push({ u: i, kind: c.kind, at: c.at, foe: c.foe ? b.U.indexOf(c.foe) : -1 }); }
+// 정한 일 하나를 지금 판에 맞춰 합니다. 가려던 칸에 상대가 있으면 겨루고, 상대가 떠났으면 그 칸으로 갑니다. 할 수 없으면 null.
+function runPlan(b, o) {
+  const u = b.U[o.u]; if (u.rest) return null;
+  const all = { ...b, plans: b.P.map(() => []) }, list = choicesOf(all, u);
+  const c = o.kind === 'shoot' ? list.find(x => x.kind === 'shoot' && x.foe === b.U[o.foe]) : list.find(x => x.kind !== 'shoot' && sameHex(x.at, o.at));
+  return c ? starAct(b, u, c) : { kind: 'miss', u };
+}
+// 바퀴를 마칩니다. 땅 점수를 주고, 쉬는 부대는 한 바퀴를 쉰 뒤 돌아옵니다.
+function endRound(b) {
+  const gain = b.P.map(() => 0);
+  for (const [k, p] of Object.entries(b.flags)) gain[p] += starWorth(b, k.split(',').map(Number));
+  gain.forEach((n, i) => { b.P[i].land += n; });
+  b.plans = b.P.map(() => []);
+  for (const u of b.U) { u.more = 0; if (u.rest && !--u.rest) u.hp = b.P[u.p].hearts; }
+  if (b.round >= MINI.rounds) b.over = true; else b.round++;
+  return gain;
+}
+const starResult = b => { const d = scoreOf(b, 0) - scoreOf(b, 1) || b.P[0].land - b.P[1].land; return d > 0 ? 'win' : d < 0 ? 'lose' : 'draw'; };
+
+// 컴퓨터의 생각. dizzy가 클수록 엉뚱한 곳에도 갑니다. 상대가 숨긴 카드의 힘은 모르고 1로 어림합니다.
+function starThink(b, u, dizzy, rnd = Math.random) {
+  const fuzz = () => -Math.log(-Math.log(rnd() || .5)) * dizzy, p = b.P[u.p], ready = u.card || p.arms[u.role] || (p.study ? 2 : 0), left = MINI.rounds - b.round + 1;
+  const pull = x => Math.max(...MINI.stars.map(a => starWorth({ round: b.round + 1 }, a) * (b.flags[hx(...a)] === u.p ? .3 : .9) / (1 + hexFar(x, a)))), risk = x => b.U.reduce((n, a) => n + (a.p !== u.p && !a.rest && hexFar(a.at, x) <= STEPS[a.role] ? (BEATS[a.role] === u.role ? .7 : BEATS[u.role] === a.role ? 0 : .3) : 0), 0);
+  const land = x => starWorth({ round: b.round + 1 }, x) * (b.flags[hx(...x)] === u.p ? .5 : 1.5);
+  let best = { v: land(u.at) + pull(u.at) - risk(u.at) + fuzz(), c: null };
+  for (const c of choicesOf(b, u)) {
+    let v = fuzz(), gap = 9;
+    if (c.kind === 'move') v += land(c.at) + pull(c.at) - risk(c.at);
+    else {
+      const shoot = c.kind === 'shoot'; gap = powerOf(b, u, c.foe, shoot ? 'shoot' : 'attack', ready) - powerOf(b, c.foe, u, shoot ? 'shot' : 'defend', c.foe.card ? 1 : 0);
+      if (gap <= 0) v -= 6; else v += (shoot ? land(u.at) + pull(u.at) - risk(u.at) + 1 : land(c.at) + pull(c.at) - risk(c.at) + 1.5) + (c.foe.hp === 1 ? 2 : 0) + starAt(c.at) / 4;
+    }
+    if (v > best.v) best = { v, c };
+  }
+  // 카드: 이기려면 필요할 때, 또는 노란 땅을 지킬 때 숨겨 둡니다.
+  const c = best.c, hide = () => { if (!hideCard(b, u, 'arm')) hideCard(b, u, 'study'); };
+  if (!u.card && c && c.kind !== 'move') { const s = c.kind === 'shoot'; if (powerOf(b, u, c.foe, s ? 'shoot' : 'attack', 0) <= powerOf(b, c.foe, u, s ? 'shot' : 'defend', c.foe.card ? 1 : 0)) hide(); }
+  else if (!u.card && starAt(c ? c.at : u.at) && rnd() < 1.6 / left) hide();
+  return c;
+}
+// 컴퓨터가 부대들의 할 일을 정합니다. 상대가 이번에 무엇을 정했는지는 모릅니다. 숨기는 카드도 함께 돌려줍니다.
+function autoPlan(b, p, dizzy, units = b.U.filter(u => u.p === p), rnd = Math.random) {
+  const c = structuredClone(b), ids = units.map(u => b.U.indexOf(u));
+  for (const i of ids) { const u = c.U[i]; if (!u.rest) setPlan(c, u, starThink(c, u, dizzy, rnd)); }
+  return { orders: c.plans[p], units: ids.map(i => [i, c.U[i].card]), arms: c.P[p].arms, study: c.P[p].study };
+}
+function applyPlan(b, p, a) { b.plans[p] = a.orders; for (const [i, card] of a.units) { if (card !== b.U[i].card) b.U[i].seen = false; b.U[i].card = card; } b.P[p].arms = a.arms; b.P[p].study = a.study; }
+const TEACHER_DIZZY = 1.3; // 선생님의 봐주는 정도. 클수록 쉬워집니다.

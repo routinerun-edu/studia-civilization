@@ -182,7 +182,7 @@ function army(s) {
 // 오늘 할 공부. 공부 일정을 정했으면 오늘 요일의 과목만, 아니면 모든 과목입니다.
 const planToday = s => MISSIONS.filter(m => m.kind === 'study' && (!s.plan || s.plan[m.id]?.includes((todayDate(s).getDay() + 6) % 7)));
 const studyLeft = s => planToday(s).filter(m => !doneToday(s).includes(m.id));
-const teacherBlock = s => s.teacher[today(s)] ? '오늘은 이미 겨뤘어요. 내일 또 만나요!' : studyLeft(s).length ? `오늘 공부 ${studyLeft(s).length}개를 더 마치면 만날 수 있어요` : !doneToday(s).some(isStudy) ? '오늘은 쉬는 날이에요. 공부를 1개 하면 만날 수 있어요' : null;
+const teacherBlock = s => studyLeft(s).length ? `오늘 공부 ${studyLeft(s).length}개를 더 마치면 만날 수 있어요` : !doneToday(s).some(isStudy) ? '오늘은 쉬는 날이에요. 공부를 1개 하면 만날 수 있어요' : null;
 const helpTotal = s => Object.entries(s.help).filter(([d]) => d.slice(0, 7) === today(s).slice(0, 7)).reduce((a, [, v]) => a + v.length * HELP_STEP, 0);
 const helpBlock = (s, id) => (s.help[today(s)] || []).includes(id) ? '오늘은 이미 도움을 보냈어요' : !doneToday(s).some(isStudy) ? '오늘 공부를 1개 마치면 보낼 수 있어요' : null;
 function sendHelp(s, id) {
