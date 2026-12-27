@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>스터디아 문명의 시작</title>
+<meta name="claude:search" content="초등학생이 오늘 한 공부를 체크해 포인트를 모으고 자기 도시를 석기시대에서 미래시대까지 키우는 문명 건설 웹게임. 친구들과 한 대륙에서 시작해 공부한 만큼 땅을 넓히다가 국경에서 만난다. 종족 성향 질문, 구역별 건물 짓기, 기술 연구 36종, 친구 도시 방문, 10턴 대전, 주간 대회가 있다. 로우폴리 아이소메트릭 지도. 학습 습관 게임, 마을 꾸미기, 시뮬레이션.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="game">
+  <canvas id="stage" role="img" aria-label="내 문명의 도시와 대륙"></canvas>
+  <section id="world" hidden></section>
+  <header id="top" hidden></header>
+  <div id="side" hidden></div>
+  <button id="say" type="button" hidden></button>
+  <div id="banner" hidden></div>
+  <nav id="menu" aria-label="게임 메뉴" hidden></nav>
+  <section id="sheet" role="dialog" aria-labelledby="sheet-title" hidden></section>
+</main>
+<section id="intro"><div class="intro-card"><h1>스터디아<small>문명의 시작</small></h1><p id="load-text">대륙을 불러오고 있어요</p><div class="bar"><i id="load-bar" style="width:0"></i></div></div></section>
+<section id="scene" role="dialog" aria-modal="true" hidden></section>
+<section id="modal" role="dialog" aria-modal="true" hidden></section>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="assets.js"></script>
+<script src="data.js"></script>
+<script src="game.js"></script>
+<script src="village.js"></script>
+<script src="kit.js"></script>
+<script src="city.js"></script>
+<script src="isle.js"></script>
+<script src="world.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
