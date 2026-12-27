@@ -2,7 +2,8 @@
 // 지금은 선생님과 하는 미니 결전(MINI)만 쓰지만, 판과 사람 수를 바꿔 주간 결전에도 쓸 수 있습니다.
 const hx = (q, r) => q + ',' + r, hexFar = (a, b) => (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[0] + a[1] - b[0] - b[1])) / 2, sameHex = (a, b) => a[0] === b[0] && a[1] === b[1];
 const hexDisc = n => { const out = []; for (let r = -n; r <= n; r++) for (let q = -n; q <= n; q++) if (Math.abs(q + r) <= n) out.push([q, r]); return out; };
-const MINI = { tiles: hexDisc(2), homes: [[-2, 0], [2, 0]], stars: [[0, 0], [1, -2], [-1, 2], [-1, 1], [1, -1]], wood: ['-1,0', '1,0'], hill: ['2,-2', '-2,2'], rounds: 10, open: 3 };
+// 본부에서 본부까지 7칸, 옆으로 5줄인 29칸. 가운데 땅은 4점, 나머지는 2점이고 양쪽 모양이 같습니다.
+const MINI = { tiles: hexDisc(3).filter(x => Math.abs(x[1]) < 3 && Math.abs(x[0] + x[1] / 2) <= 3 - Math.abs(x[1]) / 2), homes: [[-3, 0], [3, 0]], stars: [[0, 0], [1, -2], [-1, 2], [-2, 1], [-1, -1], [2, -1], [1, 1]], wood: ['-1,0', '1,0'], hill: ['2,-2', '0,-2', '-2,2', '0,2'], rounds: 10, open: 3 };
 const PLAN_TIME = [90, 60]; // 할 일을 정하는 시간(초). 첫 바퀴와 그다음 바퀴. 10바퀴에 보는 시간을 더해 15분 안팎입니다.
 const ROLES = ['guard', 'rush', 'bow'], BEATS = { rush: 'bow', bow: 'guard', guard: 'rush' }, STEPS = { guard: 1, rush: 2, bow: 1 };
 // 마을 카드. 앞에서부터 두 장까지 가져갑니다.
@@ -87,7 +88,7 @@ function townCard(b, id, u) {
 function setPlan(b, u, c) { const i = b.U.indexOf(u); b.plans[u.p] = b.plans[u.p].filter(o => o.u !== i); if (c) b.plans[u.p].push({ u: i, kind: c.kind, at: c.at, foe: c.foe ? b.U.indexOf(c.foe) : -1 }); }
 // 정한 일 하나를 지금 판에 맞춰 합니다. 가려던 칸에 상대가 있으면 겨루고, 상대가 떠났으면 그 칸으로 갑니다. 할 수 없으면 null.
 function runPlan(b, o) {
-  const u = b.U[o.u]; if (u.rest) return null;
+  const u = b.U[o.u]; if (u.rest || o.kind === 'stay') return null;
   const all = { ...b, plans: b.P.map(() => []) }, list = choicesOf(all, u);
   const c = o.kind === 'shoot' ? list.find(x => x.kind === 'shoot' && x.foe === b.U[o.foe]) : list.find(x => x.kind !== 'shoot' && sameHex(x.at, o.at));
   return c ? starAct(b, u, c) : { kind: 'miss', u };
@@ -132,4 +133,31 @@ function autoPlan(b, p, dizzy, units = b.U.filter(u => u.p === p), rnd = Math.ra
   return { orders: c.plans[p], units: ids.map(i => [i, c.U[i].card]), arms: c.P[p].arms, study: c.P[p].study };
 }
 function applyPlan(b, p, a) { b.plans[p] = a.orders; for (const [i, card] of a.units) { if (card !== b.U[i].card) b.U[i].seen = false; b.U[i].card = card; } b.P[p].arms = a.arms; b.P[p].study = a.study; }
+// 가이드. 우리 부대 셋의 계획을 여러 개 지어내고, 선생님과 몇 바퀴를 미리 겨뤄 보아 점수가 가장 좋은 것을 고릅니다.
+// 선생님이 실제로 정한 것은 보지 않습니다. 한 번 부를 때마다 계획 하나를 살피므로 화면이 멈추지 않습니다.
+function* guidePlans(b, tries = 14, games = 5, rounds = 3) {
+  let best = null;
+  for (let i = 0; i < tries; i++) {
+    const a = autoPlan(b, 0, i ? .3 + i / tries : .01); let v = 0;
+    for (let g = 0; g < games; g++) {
+      const c = structuredClone(b); applyPlan(c, 0, structuredClone(a));
+      for (let r = 0; r < rounds && !c.over; r++) { if (r) applyPlan(c, 0, autoPlan(c, 0, .5)); applyPlan(c, 1, autoPlan(c, 1, TEACHER_DIZZY)); for (const p of orderOf(c)) for (const o of c.plans[p]) runPlan(c, o); endRound(c); }
+      const hold = p => Object.entries(c.flags).reduce((n, [k, q]) => n + (q === p ? starAt(k.split(',').map(Number)) : 0), 0);
+      v += scoreOf(c, 0) - scoreOf(c, 1) + (c.over ? 0 : (hold(0) - hold(1)) * .8);
+    }
+    if (!best || v > best.v) best = { v, a }; yield best.a;
+  }
+}
+// 부대 하나에게 해 줄 말. 추천할 일이 이제 안 되면 그 자리에서 다시 고릅니다.
+function adviseStar(b, u, plan) {
+  const i = b.U.indexOf(u), o = plan?.orders.find(x => x.u === i), list = choicesOf(b, u); let pick = o && list.find(x => x.kind === o.kind && sameHex(x.at, o.at));
+  let need = plan ? plan.units.find(x => x[0] === i)?.[1] : 0;
+  if (!plan || o && !pick) { const c = structuredClone(b), v = c.U[i], t = starThink(c, v, .2); pick = t && list.find(x => x.kind === t.kind && sameHex(x.at, t.at)); need = v.card; }
+  const p = b.P[u.p], card = !u.card && need ? p.arms[u.role] === need ? 'arm' : p.study ? 'study' : p.arms[u.role] ? 'arm' : null : null;
+  if (!pick) return { c: { kind: 'stay', at: u.at }, card, why: starAt(u.at) ? '이 땅을 지키는 게 좋아요' : '이번에는 제자리가 좋아요' };
+  const k = hx(...pick.at), n = starAt(pick.at), own = b.flags[k];
+  const why = pick.kind === 'shoot' ? '멀리서 쏘면 우리는 다치지 않아요' : pick.kind === 'fight' ? card ? '카드를 숨기고 겨뤄 봐요' : '우리 힘이 세요. 겨뤄 봐요'
+    : n && own === u.p ? '우리 땅을 지키러 가요' : n && own != null ? '선생님 깃발을 우리 깃발로 바꿔요' : n ? `깃발을 꽂으면 바퀴마다 ${n}점이에요` : MINI.hill.includes(k) && u.role === 'bow' ? '언덕에서는 3칸까지 쏠 수 있어요' : isHome(pick.at) === u.p ? '본부로 물러나는 게 안전해요' : '좋은 땅으로 가는 길이에요';
+  return { c: pick, card, why };
+}
 const TEACHER_DIZZY = 1.3; // 선생님의 봐주는 정도. 클수록 쉬워집니다.

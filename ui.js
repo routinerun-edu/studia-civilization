@@ -222,12 +222,14 @@
     study() {
       const done = doneToday(s), wc = weekCount(s), days = weekDays(s), now = today(s);
       const task = m => { const d = done.includes(m.id); return `<button type="button" class="task ${d ? 'done' : ''}" data-act="${d ? 'undo' : 'mission'}" data-id="${m.id}" aria-pressed="${d}">${art(m.art)}<span>${m.name}</span><em>${d ? '완료' : `+${m.p}P`}</em></button>`; };
-      const list = k => MISSIONS.filter(m => m.kind === k).map(task).join(''), plans = planToday(s), more = STUDIES.filter(m => !plans.includes(m));
+      const list = k => MISSIONS.filter(m => m.kind === k).map(task).join(''), plans = planToday(s).filter(m => m.by === 'me'), given = tasksToday(s), more = STUDIES.filter(m => !plans.includes(m) && m.by !== 'teacher');
+      const hand = t => { const m = byId(MISSIONS, t.kind), d = s.did.includes(t.id) || done.includes(t.kind), last = given.filter(x => x.kind === t.kind && !s.did.includes(x.id)).length < 2; return `<button type="button" class="task ${d ? 'done' : ''}" data-act="${d ? done.includes(t.kind) ? 'undo' : 'none' : 'task'}" data-id="${d ? esc(t.kind) : esc(t.id)}" aria-pressed="${d}">${art(m.art)}<span>${m.name}<small>${esc(t.text)}</small></span><em>${d ? '완료' : last ? `+${m.p}P` : '했어요'}</em></button>`; };
+      const mood = s.moods[now];
       const counts = ABILITIES.map(a => [a, days.reduce((n, d) => n + ((s.log[d] || []).includes(a.id) ? 1 : 0), 0)]);
       const low = counts.reduce((a, b) => (b[1] < a[1] ? b : a)), top = counts.reduce((a, b) => (b[1] > a[1] ? b : a));
-      return ['오늘의 공부', '실제로 마친 것만 눌러요', list('attend') + (s.plan ? '' : `<div class="note">공부할 과목과 요일을 정하면 오늘 할 공부만 먼저 보여 줘요.</div>`) + plans.map(task).join('') + (plans.length ? '' : '<div class="note"><b>오늘은 쉬는 날이에요.</b> 하고 싶은 공부가 있으면 골라 보세요.</div>') +
+      return ['오늘의 공부', '실제로 마친 것만 눌러요', list('attend') + `<button type="button" class="task mood" data-act="mood">${thermo(mood?.t)}<span>오늘 마음 온도<small>${mood ? moodName(mood.t) : '내 마음은 지금 몇 도일까요?'}</small></span><em>${mood ? mood.t + '도' : '고르기'}</em></button>` + (s.plan ? '' : `<div class="note">공부할 과목과 요일을 정하면 오늘 할 공부만 먼저 보여 줘요.</div>`) + plans.map(task).join('') + (plans.length || given.length ? '' : '<div class="note"><b>오늘은 쉬는 날이에요.</b> 하고 싶은 공부가 있으면 골라 보세요.</div>') + `<h3>선생님이 내 준 공부</h3>` + (given.length ? given.map(hand).join('') : '<div class="note">선생님이 EBS나 숙제를 내 주면 여기에 나와요.</div>') +
         `<div class="row">${btn('editplan', '', s.plan ? '공부 일정 바꾸기' : '공부 일정 정하기', 'btn alt')}${btn('records', '', '내 기록 보기', 'btn alt')}</div>` + (more.length ? `<h3>더 해도 좋아요</h3>` + more.map(task).join('') : '') + `<h3>생활습관</h3>` + list('habit') +
-        `<h3>이번 주 공부 ${wc}/${WEEK_GOAL}</h3><div class="note">${wc >= CUP_NEED ? '주간 대회에 나갈 수 있어요!' : `<b>${CUP_NEED - wc}개</b> 더 하면 주간 대회에 나갈 수 있어요.`} 생활습관과 출석은 세지 않아요.</div>
+        `<h3>이번 주 공부 ${wc}/${cupNeed(s)}</h3><div class="note">${wc >= cupNeed(s) ? '주간 대회에 나갈 수 있어요!' : `<b>${cupNeed(s) - wc}개</b> 더 하면 주간 대회에 나갈 수 있어요.`} 생활습관과 출석은 세지 않아요.</div>
         <div class="week">${days.map((d, i) => `<div class="${d === now ? 'now' : ''}">${'월화수목금토일'[i]}<b>${(s.log[d] || []).filter(isStudy).length || '·'}</b></div>`).join('')}</div>
         <h3>내 문명의 힘</h3>${counts.map(([a, n]) => `<div class="meter ${a === low[0] && top[1] ? 'low' : ''}"><span>${a.name}</span>${bar(n / 5 * 100)}<span>${n}회</span></div>`).join('')}
         <div class="note">${top[1] ? `<b>${top[0].from}</b> 덕분에 ${top[0].use}의 힘이 자랐어요. 다음에는 <b>${low[0].from}</b>도 해 보면 ${low[0].use}의 힘이 자라요.` : '이번 주 첫 공부를 하면 여기에 힘이 쌓여요.'}</div><p class="small">공부한 횟수이며 실력을 뜻하지 않아요. 친구에게는 보이지 않아요.</p>`];
@@ -258,7 +260,7 @@
     cup() {
       const k = cupBlock(s), wc = weekCount(s), r = s.cups[cupKey(s)];
       return ['주간 대회', `모든 문명이 ${TEACHER_ISLE}에서 만나요`, `<div class="note">일주일에 한 번, 마을에 생긴 문제를 누가 가장 지혜롭게 푸는지 겨뤄요. 공부 실천이 가장 큰 점수예요.</div>
-        <h3>이번 주 공부 ${wc}/${CUP_NEED}</h3><div class="meter" style="grid-template-columns:1fr">${bar(wc / CUP_NEED * 100)}</div>
+        <h3>이번 주 공부 ${wc}/${cupNeed(s)}</h3><div class="meter" style="grid-template-columns:1fr">${bar(wc / cupNeed(s) * 100)}</div>
         ${r ? `<div class="note">이번 주 결과: <b>${r.rank}등, ${r.score}점</b>. 다음 주 월요일에 다시 열려요.</div>` : k ? `<div class="note">${k}.</div>` : ''}
         ${btn('cup', 'real', '정식 대회 참가', 'btn wide', !!k)}${btn('cup', 'practice', '연습해 보기', 'btn alt wide', !canFight(s))}
         <h3>점수는 이렇게 매겨요</h3>${[['공부 실천', 40], ['건물 종류', 20], ['연구한 기술', 22], ['문제 풀이 전략', 18]].map(([n, v]) => `<div class="meter" style="grid-template-columns:110px 1fr 44px"><span>${n}</span>${bar(v / 40 * 100)}<span>${v}점</span></div>`).join('')}
@@ -283,7 +285,7 @@
     const tabs = `<div class="tabs" role="group" aria-label="기록 종류">${[['days', '하루'], ['weeks', '주간'], ['months', '월간']].map(([id, n]) => `<button type="button" data-act="logtab" data-id="${id}" aria-pressed="${logTab === id}">${n}</button>`).join('')}</div>`, now = today(s);
     if (logTab === 'days') {
       const keys = dayKeys(s).reverse();
-      return ['내 기록', '공부한 만큼 문명이 자랐어요', tabs + (keys.length ? keys.map(k => { const r = addDay(emptySum(), s, k); return `<div class="daycard"><b>${dayName(k)}${k === now ? ' (오늘)' : ''}</b><em>+${r.p}P</em>${learnt(r)}${grown(r)}</div>`; }).join('') : '<div class="note">아직 기록이 없어요. 오늘 첫 공부를 해 볼까요?</div>') + '<p class="small">하루 기록은 2주쯤 보여 줘요. 15일째에 처음 7일이 지워지고, 주간과 월간 기록에는 계속 남아요.</p>'];
+      return ['내 기록', '공부한 만큼 문명이 자랐어요', tabs + (keys.length ? keys.map(k => { const r = addDay(emptySum(), s, k); return `<div class="daycard"><b>${dayName(k)}${k === now ? ' (오늘)' : ''}</b><em>+${r.p}P</em>${learnt(r)}${grown(r)}${s.moods[k] ? `<small>마음 온도 ${s.moods[k].t}도, ${moodName(s.moods[k].t)}</small>` : ''}</div>`; }).join('') : '<div class="note">아직 기록이 없어요. 오늘 첫 공부를 해 볼까요?</div>') + '<p class="small">하루 기록은 2주쯤 보여 줘요. 15일째에 처음 7일이 지워지고, 주간과 월간 기록에는 계속 남아요.</p>'];
     }
     const week = logTab === 'weeks', keys = sumKeys(s, logTab), first = keys[0], nowKey = (week ? weekKey : monthKey)(now);
     const title = k => (week ? (k === nowKey ? '이번 주' : dayName(k).replace(/ .요일/, '') + '부터 한 주') : `${+k.slice(0, 4)}년 ${+k.slice(5)}월`);
@@ -302,10 +304,22 @@
 
   // ── 공부 과목과 일정 ──
   let draft = null;
-  const planHtml = () => STUDIES.map(m => { const d = draft[m.id] || []; return `<div class="subject ${d.length ? 'on' : ''}"><button type="button" data-act="plansub" data-id="${m.id}" aria-pressed="${!!d.length}">${art(m.art)}<b>${m.name}</b><small>${d.length ? `일주일에 ${d.length}번` : '누르면 골라요'}</small></button><div class="days" role="group" aria-label="${m.name} 요일">${[...WEEK].map((n, i) => `<button type="button" data-act="planday" data-id="${m.id}|${i}" aria-pressed="${d.includes(i)}">${n}</button>`).join('')}</div></div>`; }).join('') +
-    `<div class="note">일주일에 공부 <b>${planCount(draft)}개</b>를 하기로 해요. ${planCount(draft) >= CUP_NEED ? '모두 하면 주간 대회에 나갈 수 있어요!' : `주간 대회는 ${CUP_NEED}개부터 나갈 수 있어요.`}</div>`;
+  const planHtml = () => SUBJECTS.map(m => { const d = draft[m.id] || []; return `<div class="subject ${d.length ? 'on' : ''}"><button type="button" data-act="plansub" data-id="${m.id}" aria-pressed="${!!d.length}">${art(m.art)}<b>${m.name}</b><small>${d.length ? `일주일에 ${d.length}번` : '누르면 골라요'}</small></button><div class="days" role="group" aria-label="${m.name} 요일">${[...WEEK].map((n, i) => `<button type="button" data-act="planday" data-id="${m.id}|${i}" aria-pressed="${d.includes(i)}">${n}</button>`).join('')}</div></div>`; }).join('') +
+    `<div class="note">일주일에 공부 <b>${planCount(draft)}개</b>를 하기로 해요. ${planCount(draft) >= needOf(planCount(draft)) ? `이 중 ${needOf(planCount(draft))}개를 하면 주간 대회에 나갈 수 있어요!` : `주간 대회는 ${needOf(planCount(draft))}개부터 나갈 수 있어요.`}</div>`;
   function drawPlan() { const f = document.activeElement?.dataset; $('plan').innerHTML = planHtml(); if (f?.id) $('plan').querySelector(`[data-act="${f.act}"][data-id="${f.id}"]`)?.focus({ preventScroll: true }); }
-  function editPlan() { draft = structuredClone(s.plan || FULL_PLAN()); modal(`<h2>나의 공부 일정</h2><p class="mid">공부할 과목과 요일을 골라요. 언제든 바꿀 수 있어요.</p><div id="plan" class="plan">${planHtml()}</div><div class="row">${btn('ok', '', '닫기', 'btn alt')}${btn('saveplan', '', '이대로 정하기')}</div>`); }
+  function editPlan() { draft = structuredClone(s.plan || FULL_PLAN()); modal(`<h2>나의 공부 일정</h2><p class="mid">국어, 영어, 수학을 할 요일을 골라요. EBS와 숙제는 선생님이 내 줘요.</p><div id="plan" class="plan">${planHtml()}</div><div class="row">${btn('ok', '', '닫기', 'btn alt')}${btn('saveplan', '', '이대로 정하기')}</div>`); }
+
+  // ── 마음 온도 ──
+  const heat = t => { if (t == null) return '#c9d6df'; const [a, z] = t < 50 ? [[74, 163, 216], [242, 190, 80]] : [[242, 190, 80], [232, 112, 70]], k = (t % 50 || (t === 100 ? 50 : 0)) / 50; return `rgb(${a.map((v, i) => Math.round(v + (z[i] - v) * k))})`; };
+  const thermo = t => `<i class="thermo" style="--t:${t ?? 0};--h:${heat(t)}" aria-hidden="true"><b></b></i>`;
+  let feel = null;
+  function drawMood() { $('mood').innerHTML = `${thermo(feel.t)}<div><output>${feel.t}<small>도</small></output><b>${moodName(feel.t)}</b></div>`; $('modal').querySelectorAll('[data-act=moodwhy]').forEach(el => el.setAttribute('aria-pressed', el.dataset.id === feel.why)); }
+  function moodInfo() {
+    const m = s.moods[today(s)]; feel = m ? { ...m } : { t: 50, why: null };
+    modal(`<h2>오늘 내 마음은 몇 도일까요?</h2><p class="mid">높아도 낮아도 괜찮아요. 정답은 없어요.</p><div id="mood" class="mood-now"></div><input id="mood-t" class="mood-range" type="range" min="0" max="100" value="${feel.t}" aria-label="마음 온도">
+      <h3>무엇 때문인가요? <small>고르지 않아도 돼요</small></h3><div class="whys">${MOOD_WHY.map(([id, n]) => `<button type="button" data-act="moodwhy" data-id="${id}">${n}</button>`).join('')}</div><p class="small mid">선생님과 부모님이 함께 볼 수 있는 기록이에요. 친구에게는 보이지 않아요.</p><div class="row">${btn('ok', '', '다음에', 'btn alt')}${btn('savemood', '', '이 온도예요')}</div>`);
+    drawMood(); $('mood-t').addEventListener('input', e => { feel.t = +e.target.value; drawMood(); });
+  }
 
   // ── 마을 사람 ──
   const FACT = { need: '필요해요', out: '나와요', up: '강해져요', pair: '함께 지으면' };
@@ -382,14 +396,14 @@
   function miniStar(b) {
     if (tab === 'study') tab = null; stage.on = false; $('toast').classList.remove('on');
     const era = eraOf(s.growth), hall = ERAS[era].hall;
-    duel = openStar($('scene'), { b, names: [s.name, '박사숲 선생님'], looks: [looksOf(s), { ...looksOfEra(Math.max(1, era)), guard: 'guard' + era }], lands: [s.tribe, 'terra'], halls: [hall, hall], calm: calm.matches, sound: play, toast, onEnd: endMini, onLeave: leaveMini });
+    duel = openStar($('scene'), { b, names: [s.name, '박사숲 선생님'], looks: [looksOf(s), { ...looksOfEra(Math.max(1, era)), guard: 'guard' + era }], lands: [s.tribe, 'terra'], halls: [hall, hall], lost: s.lost, calm: calm.matches, sound: play, toast, onEnd: endMini, onLeave: leaveMini });
   }
   function leaveMini() { duel?.close(); duel = null; stage.on = true; $('modal').hidden = $('scene').hidden = true; render(); }
   function endMini(r, b) {
-    const first = !s.teacher[today(s)]; if (first) s.teacher[today(s)] = r; save(); play(r === 'win' ? 'win' : 'learn');
+    const first = !s.teacher[today(s)]; if (first) s.teacher[today(s)] = r; s.lost = r === 'lose' ? s.lost + 1 : 0; save(); play(r === 'win' ? 'win' : 'learn');
     const row = (n, p) => `<tr><th>${n}</th><td>${p.land}</td><td>${p.win}</td><td><b>${p.land + p.win}</b></td></tr>`, day = addDay(emptySum(), s, today(s));
     modal(`${heroArt(r === 'lose' ? 'buddy/' + s.tribe : 'gear/medal')}<h2>${{ win: '결전에서 이겼어요!', draw: '팽팽한 무승부!', lose: '끝까지 잘 싸웠어요!' }[r]}</h2><table class="result"><tr><th></th><td>땅</td><td>전투</td><td>합계</td></tr>${row(esc(s.name), b.P[0])}${row('선생님', b.P[1])}</table>
-      <div class="note"><b>결전 보상:</b> ${!first ? '연습이라 도장은 그대로예요.' : r === 'win' ? '별 도장 1개를 받았어요!' : '도전한 날로 기록했어요. 이기면 별 도장을 받아요.'} 지금까지 별 도장 ${Object.values(s.teacher).filter(v => v === 'win').length}개</div>
+      <div class="note"><b>결전 보상:</b> ${!first ? '연습이라 도장은 그대로예요.' : r === 'win' ? '별 도장 1개를 받았어요!' : '도전한 날로 기록했어요. 이기면 별 도장을 받아요.'} 지금까지 별 도장 ${Object.values(s.teacher).filter(v => v === 'win').length}개</div>${s.lost > 1 ? `<div class="mguide note">${art('buddy/teacher')}<div><b>가이드가 있어요.</b> 다음 판에는 어디로 가면 좋은지 알려 줄게요. 시작할 때 같이할지 고를 수 있어요.</div></div>` : ''}
       <h3>오늘 우리 문명</h3><div class="daycard"><b>${dayName(today(s))}</b><em>+${day.p}P</em>${learnt(day)}${grown(day)}</div>${goalsHtml('다음 목표')}<div class="row">${btn('fight', 'teacher', '한 번 더 연습', 'btn alt')}${btn('leave', '', '돌아가기')}</div>`);
   }
   function endBattle() {
@@ -426,7 +440,7 @@
       <label class="field">문명의 주인님 이름<input id="intro-name" maxlength="12" autocomplete="off" placeholder="예: 새싹왕" value="${esc(name)}"></label>${btn('begin', '', `${t.name}으로 시작하기`, 'btn wide')}`);
   }
   function introPlan() {
-    $('intro').innerHTML = `<div class="intro-card"><h2>무엇을 공부할까요?</h2><p>${esc(quiz.name)}, 공부할 과목과 요일을 골라요. 추천 일정을 넣어 두었어요. 나중에 언제든 바꿀 수 있어요.</p><div id="plan" class="plan">${planHtml()}</div>${btn('beginplan', '', '이 일정으로 시작하기', 'btn wide')}<button type="button" class="link" data-act="beginplan" data-id="later">나중에 정하기</button></div>`; $('intro').scrollTop = 0;
+    $('intro').innerHTML = `<div class="intro-card"><h2>무엇을 공부할까요?</h2><p>${esc(quiz.name)}, 국어, 영어, 수학을 할 요일을 골라요. 추천 일정을 넣어 두었어요. EBS와 숙제는 선생님이 내 줘요.</p><div id="plan" class="plan">${planHtml()}</div>${btn('beginplan', '', '이 일정으로 시작하기', 'btn wide')}<button type="button" class="link" data-act="beginplan" data-id="later">나중에 정하기</button></div>`; $('intro').scrollTop = 0;
   }
   function enter(state) {
     s = state; quiz = null; tab = null; battle = cup = null; $('intro').hidden = $('scene').hidden = true; $('modal').hidden = true; lastDay = today(s); $('stage').hidden = false; look('me'); newDay(1600);
@@ -463,6 +477,9 @@
       play('coin'); toast(flagsLeft(s) > had ? `+${r.gain}P! 개척 깃발을 받았어요. 월드맵에서 땅을 넓혀요.` : `+${r.gain}P! 우리 문명도 ${r.gain}만큼 자랐어요.`); save(); refresh(); render();
       if (r.eraUp) { play('era'); eraInfo(true); } else if (due && !studyLeft(s).length) { play('win'); modal(`${heroArt('buddy/teacher')}<h2>오늘 공부 끝!</h2><p class="mid">정말 잘했어요, 문명의 주인님! ${TEACHER_ISLE}에서 박사숲 선생님이 미니 별빛 결전을 준비했어요.</p><div class="row">${btn('ok', '', '나중에', 'btn alt')}${btn('fight', 'teacher', '미니 별빛 결전')}</div>`); }
     },
+    none() {}, task(id) { const kind = doTask(s, id); if (kind == null) return; if (kind) return ACT.mission(kind); play('coin'); toast('하나를 마쳤어요!'); save(); render(); },
+    mood: moodInfo, moodwhy(id) { feel.why = feel.why === id ? null : id; drawMood(); },
+    savemood() { const cold = feel.t < 20; setMood(s, feel.t, feel.why); save(); render(); if (!cold) { closeModal(); return toast('오늘 마음 온도를 적어 두었어요.'); } modal(`${heroArt('buddy/' + s.tribe)}<h2>알려 줘서 고마워요</h2><p class="mid">마음이 많이 추운 날에는 선생님이나 부모님께 이야기해 봐요. 말하면 조금 따뜻해질 수 있어요.</p>${btn('ok', '', '알겠어요', 'btn wide')}`); },
     undo(id) { const m = byId(MISSIONS, id); modal(`<h2>${m.name} 기록을 취소할까요?</h2><p class="mid">받은 ${m.p}P도 함께 돌려줘요.</p><div class="row">${btn('ok', '', '그대로 두기', 'btn alt')}${btn('undoyes', id, '취소하기')}</div>`); },
     undoyes(id) { const e = undoMission(s, id); closeModal(); if (e) return toast(e); save(); refresh(); render(); },
     buy(id) { const b = byId(BUILDINGS, id), k = buildBlock(s, b); if (!k) return beginPlace({ id }); if (countOf(s, id) < b.max && b.need && !s.techs.includes(b.need)) return techInfo(b.need); toast(k); },

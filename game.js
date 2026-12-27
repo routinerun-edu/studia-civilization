@@ -26,7 +26,7 @@ function weekDays(s) {
 }
 
 function newState(tribe, name) {
-  const s = { v: 2, tribe, name, points: START_POINTS, growth: 0, techs: [], town: [], gear: {}, log: {}, days: {}, weeks: {}, months: {}, start: null, seen: null, plan: null, goal: null, cups: {}, teacher: {}, help: {}, record: { win: 0, draw: 0, lose: 0 } };
+  const s = { v: 2, tribe, name, points: START_POINTS, growth: 0, techs: [], town: [], gear: {}, log: {}, days: {}, weeks: {}, months: {}, start: null, seen: null, plan: null, goal: null, cups: {}, teacher: {}, help: {}, record: { win: 0, draw: 0, lose: 0 }, lost: 0, tasks: [], did: [], moods: {} };
   s.start = s.seen = today(s); s.world = newWorld(s);
   return s;
 }
@@ -58,6 +58,10 @@ function cleanState(o) {
   for (const [k, v] of Object.entries(o.help || {}))
     if (/^\d{4}-\d\d-\d\d$/.test(k) && Array.isArray(v)) s.help[k] = PEOPLE.filter(f => v.includes(f.id)).map(f => f.id);
   for (const k of ['win', 'draw', 'lose']) s.record[k] = num(o.record?.[k]);
+  s.lost = num(o.lost);
+  if (Array.isArray(o.tasks)) s.tasks = o.tasks.filter(t => t && byId(MISSIONS, t.kind)?.by === 'teacher' && /^\d{4}-\d\d-\d\d$/.test(t.day)).map(t => ({ id: String(t.id), kind: t.kind, text: String(t.text || '').slice(0, 80), day: t.day }));
+  if (Array.isArray(o.did)) s.did = s.tasks.filter(t => o.did.includes(t.id)).map(t => t.id);
+  for (const [k, v] of Object.entries(o.moods || {})) if (/^\d{4}-\d\d-\d\d$/.test(k) && Number.isFinite(v?.t)) s.moods[k] = { t: Math.max(0, Math.min(100, Math.round(v.t))), why: MOOD_WHY.some(w => w[0] === v.why) ? v.why : null };
   s.goal = byId(TECHS, o.goal) ? o.goal : null;
   if (o.trial) { s.trial = true; s.dayOffset = num(o.dayOffset); s.trialWeek = { week: String(o.trialWeek?.week || ''), n: num(o.trialWeek?.n) }; }
   s.world = cleanWorld(s, o.world);
@@ -87,6 +91,7 @@ function undoMission(s, id) {
   if (Math.floor((s.growth - m.p) / PLOT_COST) < flagsUsed(s)) return '이 미션으로 받은 깃발로 이미 땅을 넓혔어요.';
   list.splice(list.indexOf(id), 1);
   s.points -= m.p; s.growth -= m.p; dayOf(s).p -= m.p;
+  s.did = s.did.filter(x => byId(s.tasks, x)?.kind !== id || byId(s.tasks, x).day !== today(s));
   return null;
 }
 const isStudy = id => byId(MISSIONS, id)?.kind === 'study';
@@ -180,7 +185,11 @@ function army(s) {
 
 // 선생님 대전과 도움 보내기
 // 오늘 할 공부. 공부 일정을 정했으면 오늘 요일의 과목만, 아니면 모든 과목입니다.
-const planToday = s => MISSIONS.filter(m => m.kind === 'study' && (!s.plan || s.plan[m.id]?.includes((todayDate(s).getDay() + 6) % 7)));
+// 선생님이 내 준 공부 s.tasks: [{ id, kind: 'ebs' | 'review', text, day }]. 서버를 붙이면 이 목록을 채웁니다. 마친 것의 id는 s.did에 남습니다.
+const tasksToday = s => s.tasks.filter(t => t.day === today(s));
+// 하나를 마칩니다. 같은 종류를 모두 마쳤으면 그 종류를 돌려줍니다.
+function doTask(s, id) { const t = byId(tasksToday(s), id); if (!t || s.did.includes(id)) return null; s.did.push(id); return tasksToday(s).every(x => x.kind !== t.kind || s.did.includes(x.id)) ? t.kind : ''; }
+const planToday = s => STUDIES.filter(m => tasksToday(s).some(t => t.kind === m.id) || m.by === 'me' && (!s.plan || s.plan[m.id]?.includes((todayDate(s).getDay() + 6) % 7)));
 const studyLeft = s => planToday(s).filter(m => !doneToday(s).includes(m.id));
 const teacherBlock = s => studyLeft(s).length ? `오늘 공부 ${studyLeft(s).length}개를 더 마치면 만날 수 있어요` : !doneToday(s).some(isStudy) ? '오늘은 쉬는 날이에요. 공부를 1개 하면 만날 수 있어요' : null;
 const helpTotal = s => Object.entries(s.help).filter(([d]) => d.slice(0, 7) === today(s).slice(0, 7)).reduce((a, [, v]) => a + v.length * HELP_STEP, 0);
@@ -238,15 +247,18 @@ function playTurn(b, cmd, rnd = Math.random) {
 }
 
 // 주간 대회 점수: 학습 40 + 건물 20 + 연구 22 + 전략 18 = 100
+// 이번 주에 하기로 한 공부 수(내 일정과 선생님이 내 준 공부)와 대회에 나갈 수 있는 수
+const weekPlan = s => planCount(s.plan || FULL_PLAN()) + new Set(s.tasks.filter(t => weekDays(s).includes(t.day)).map(t => t.kind + t.day)).size;
+const needOf = n => Math.min(CUP_NEED, Math.max(10, Math.ceil(n * .75))), cupNeed = s => needOf(weekPlan(s));
 const cupKey = s => weekDays(s)[0];
 function cupBlock(s) {
   if (!canFight(s)) return `고대 문명까지 ${ERAS[1].at - s.growth}P 남았어요`;
   if (s.cups[cupKey(s)]) return '이번 주 대회에 이미 참가했어요';
-  if (weekCount(s) < CUP_NEED) return `공부 목표 ${CUP_NEED - weekCount(s)}개를 더 실천하면 참가할 수 있어요`;
+  if (weekCount(s) < cupNeed(s)) return `공부 목표 ${cupNeed(s) - weekCount(s)}개를 더 실천하면 참가할 수 있어요`;
   return null;
 }
 const cupBase = s => ({
-  study: Math.round(weekCount(s) / WEEK_GOAL * 40),
+  study: Math.round(Math.min(1, weekCount(s) / Math.min(WEEK_GOAL, Math.max(15, weekPlan(s)))) * 40),
   town: Math.min(20, new Set(s.town.map(b => b.id)).size * 2),
   tech: Math.round(s.techs.length / TECHS.length * 22),
 });
