@@ -12,11 +12,13 @@ const HILL = { solar: 'land/dune', athena: 'land/hill', hanul: 'land/hill', nord
 const HOME_KIND = [0, 1, 3, 1, 0, 2, 1];
 const homeArt = (land, i) => `home/${land}${HOME_KIND[i % 7]}`;
 // 도시를 보여 주기 전에 준비할 그림
-const cityArt = (land, stage) => [...[0, 1, 2, 3].map(i => `home/${land}${i}`), ...WILD[land], HILL[land], 'land/gate-wood', 'land/tower-wood', 'land/gate-stone', 'land/tower-stone', ...['farmer', 'scholar', walkOf(land), 'guard' + stage, 'go-' + land, 'hi-' + land].map(k => MOTION[k][0])];
+const cityArt = (land, stage) => [...[0, 1, 2, 3].map(i => `home/${land}${i}`), ...WILD[land], HILL[land], 'land/gate-wood', 'land/tower-wood', 'land/gate-stone', 'land/tower-stone', ...[walkOf(land), 'guard' + stage, 'go-' + land, 'hi-' + land].map(k => MOTION[k][0])];
 const HOMES = [[9.2, 14.8], [9.2, 17.6], [5, 16.7], [9.2, 20.3], [1.2, 16.8], [5.2, 20.4], [6.4, 22.3]];
 const TOWN_TREES = [[6.2, 9.3, 0], [9.4, 6.4, 1], [2, 9.2, 1], [20.6, 23, 2]];
 const ICONS = { farm: 'tech/gather', well: 'tech/water', mill: 'tech/field', library: 'tech/writing', lab: 'tech/gear', wall: 'tech/guard', hut: 'tech/post', fire: 'tech/signal', temple: 'tech/law', train: 'tech/steam', power: 'tech/energy', rocket: 'tech/orbit', beacon: 'tech/scout', smith: 'tech/stone', stable: 'decor/flag', rampart: 'tech/guard', depot: 'tech/gather', tower: 'tech/radar', hangar: 'tech/gear' };
-const WORKER = { farm: 'farmer', mill: 'farmer', well: 'water', library: 'scholar', lab: 'scholar', temple: 'scholar', wall: 'soldier', beacon: 'soldier', smith: 'soldier', stable: 'soldier', rampart: 'soldier', depot: 'soldier', tower: 'soldier', hangar: 'soldier' };
+// 건물 위 말풍선을 누르면 이야기할 사람. 나머지 수비대 건물은 수비대가 맡습니다.
+const WORKER = { well: 'water', temple: 'scholar' };
+const workerOf = id => WORKER[id] || jobOf(id)?.id || (byId(BUILDINGS, id).zone === 'guard' ? 'guard' : 'villager');
 
 // 매끄러운 잡음. 땅 색과 나무 자리를 자연스럽게 흩뜨립니다.
 function noise(x, y, s = 1) {
@@ -32,11 +34,11 @@ function townOf(ids) {
   return s.town;
 }
 function viewOf(s) {
-  const v = { kind: 'city', land: s.tribe, buddy: s.tribe, era: eraOf(s.growth), stage: army(s).stage, town: s.town, techs: s.techs.length, mine: true, lighthouse: helpTotal(s) >= HELP_GOAL };
+  const v = { kind: 'city', land: s.tribe, buddy: s.tribe, era: eraOf(s.growth), stage: army(s).stage, town: s.town, techs: s.techs.length, looks: looksOf(s), crew: crewOf(s.town, eraOf(s.growth)), mine: true, lighthouse: helpTotal(s) >= HELP_GOAL };
   v.actors = cityActors(v); return v;
 }
 function friendView(f) {
-  const v = { kind: 'city', land: f.tribe, buddy: f.tribe, era: f.era, stage: f.era, town: townOf(f.town), techs: 1 };
+  const v = { kind: 'city', land: f.tribe, buddy: f.tribe, era: f.era, stage: f.era, town: townOf(f.town), techs: 1, looks: looksOfEra(f.era), crew: { left: 1 + f.era + f.town.filter(id => id === 'hut').length, rest: new Set() } };
   v.actors = cityActors(v); return v;
 }
 
@@ -48,15 +50,19 @@ const ROADS = (() => {
   return { p, next };
 })();
 function cityActors(view) {
-  const list = [], has = id => view.town.filter(b => b.id === id), g = 'guard/' + ERAS[view.stage].guard;
-  has('farm').slice(0, 3).forEach((f, i) => list.push({ role: 'farmer', u: f.x + 1.35, v: f.y + .2, seed: i, flip: true }, { role: 'farmer', u: f.x + .1, v: f.y + 1.4, seed: i + 1.7 }));
+  // 주민이 모자라 쉬는 건물에서는 일꾼이 나오지 않습니다.
+  const list = [], has = id => view.town.filter(b => b.id === id && !view.crew.rest.has(b));
+  has('farm').forEach((f, i) => list.push({ role: 'farmer', u: f.x + (i % 2 ? .1 : 1.35), v: f.y + (i % 2 ? 1.4 : .2), seed: i * 1.7, flip: !(i % 2) }));
+  has('mill').forEach((b, i) => list.push({ role: 'farmer', u: b.x + 1.4, v: b.y + .5, seed: i + .8 }));
   [...has('library'), ...has('lab')].forEach((b, i) => list.push({ role: 'scholar', u: b.x + 1.4, v: b.y + .5, seed: i * .4 }));
+  [...has('train'), ...has('power'), ...has('rocket')].forEach((b, i) => list.push({ role: 'tech', u: b.x + .3, v: b.y + 1.45, seed: i * .9 }));
   if (!list.some(a => a.role === 'scholar') && view.techs) list.push({ role: 'scholar', u: 8.6, v: 11, seed: .2 });
   if (has('well').length) { const w = has('well')[0], f = has('farm')[0]; list.push({ role: 'water', path: f ? [[w.x + 1.1, w.y + 1.1], [f.x + 1.5, f.y + 1.2]] : [[w.x + 1.1, w.y + 1.1], [15.4, 12]], seed: .7 }); }
-  for (let i = 0; i < 1 + view.era + has('hut').length; i++) list.push({ role: 'villager', road: true, seed: i * .23 });
-  // 훈련장: 시대가 지날수록 수비대가 많아집니다.
-  const n = 2 + Math.min(4, view.era + has('wall').length);
-  for (let i = 0; i < n; i++) list.push({ role: 'soldier', key: g, u: 16.6 + (i >> 1) * 2, v: 7 + i % 2 * 1.9, side: i % 2 ? -1 : 1, seed: (i >> 1) * .5 });
+  for (let i = 0; i < Math.max(2, Math.min(9, view.crew.left)); i++) list.push({ role: 'villager', road: true, seed: i * .23 });
+  // 훈련장: 본부의 수비대 2명에, 요새와 훈련소와 망루에서 나온 부대가 더해집니다. 궁수대는 과녁을 쏩니다.
+  const squads = ['guard', ...(has('wall').length ? ['guard'] : []), ...(has('stable').length ? ['rush'] : [])];
+  squads.forEach((job, i) => [1, -1].forEach(side => list.push({ role: 'soldier', job, u: 16 + i * 1.9, v: side > 0 ? 7 : 8.9, side, seed: i * .5 })));
+  if (has('rampart').length) for (const i of [0, 1]) list.push({ role: 'soldier', job: 'bow', u: 21.3 + i * 1.1, v: 6.6, side: 1, seed: i * .6 });
   if (view.buddy) list.push({ role: 'buddy', key: 'buddy/' + view.buddy, u: 14.6, v: 15.2, seed: .35 });
   return list;
 }
@@ -170,6 +176,12 @@ function cityGround(land, era, small) {
   if (era < 3) for (let i = 0; i < 14; i++) puff(c, ...at(27.6 + i % 2 * 1.6, 2 + i * 1.6), T * 2.6);
   return Object.assign(GROUND, { key, canvas: el, T, W, H });
 }
+// 주민이 모자라 쉬는 건물 위의 표시
+function restTag(c, x, y, tw) {
+  c.font = `400 ${Math.max(12, tw * .3)}px Jua,SUIT,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const r = Math.max(11, tw * .26), k = c.measureText('쉬는 중').width / 2 + r * .7;
+  c.fillStyle = '#fff'; c.beginPath(); c.roundRect(x - k, y - r, k * 2, r * 2, r * .8); c.fill(); c.fillStyle = '#3f5669'; c.fillText('쉬는 중', x, y + 1);
+}
 function puff(c, x, y, r, alpha = 1) {
   c.save(); c.globalAlpha = alpha; c.translate(x, y); c.scale(1, .56);
   const g = c.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, '#fffffff2'); g.addColorStop(.55, '#ffffffb8'); g.addColorStop(1, '#ffffff00');
@@ -236,8 +248,9 @@ function drawCity(c, w, h, view, cam, t, o = {}) {
     if (age > 2 && ['hut', 'train', 'power'].includes(b.id)) for (let i = 0; i < 3; i++) { const q = (t / 2600 + i / 3 + b.x * .2) % 1; oval(c, x + tw * (.25 + q * .25), y - tw * (1.5 + q), tw * (.1 + q * .16), tw * (.09 + q * .12), `rgba(255,255,255,${.5 * (1 - q)})`); }
     if (b.id === 'fire' || (night && b.id !== 'farm')) oval(c, x, y - tw * .3, tw * (1.2 + .05 * Math.sin(t / 130 + b.x)), tw * .8, '#ffb84728');
     hits.push({ b, x: x - tw * 1.05, y: y - tw * 2.2, w: tw * 2.1, h: tw * 2.25 });
+    if (view.crew?.rest.has(b)) tops.push(() => restTag(c, x, y - tw * 2.1, tw));
     if (b.tag) tops.push(() => isleTag(c, x, y - tw * (b.tag === 'have' ? .1 : 2.2), tw, b, t));
-    if (!o.place && age > 3 && !b.heard && view.mine && tops.length < 4) tops.push(() => {
+    if (!o.place && age > 3 && !b.heard && view.mine && !view.crew.rest.has(b) && tops.length < 4) tops.push(() => {
       const hide = hero && Math.abs(hero.sx - x) < tw * 1.1 && Math.abs(hero.sy + tw * .8 - (y - tw * 2.6)) < tw * 1.3; if (hide) c.globalAlpha = .25;
       // 건물 위 말풍선. 누르면 그곳의 주민이 이야기합니다.
       const r = tw * .36, by = y - tw * 2.4 - (still ? 0 : Math.abs(Math.sin(t / 700 + b.x)) * tw * .1);
@@ -256,14 +269,14 @@ function drawCity(c, w, h, view, cam, t, o = {}) {
     put(a.u + a.v + .05, () => {
       const [x, y] = at(a.u, a.v); let s = tw * 1.7;
       if (a.role === 'soldier') {
-        s = tw * 1.8; drill(c, x, y, tw * (view.isle ? 1.05 : 1.22), a, view.stage, t, still);
+        s = tw * 1.8; drill(c, x, y, tw * (view.isle ? 1.05 : 1.22), a, view.looks[a.job || 'guard'], t, still);
       } else if (a.key) {
         s = tw * (a !== hero ? 2.15 : view.isle ? 2.9 : 2.4);
         // 대회에 온 친구들은 번갈아 손을 흔듭니다.
         if (a.role === 'guest' && !a.act && (t / 5200 + a.seed) % 1 < .02) act(a, 'hi');
         a.paint = () => buddy(c, a, x, y, s, performance.now(), still);
         oval(c, x, y, tw * .5, tw * .21, '#0003'); a.paint();
-      } else person(c, x, y, tw * 1.24, a, a.folk || view.land, t, still);
+      } else person(c, x, y, tw * 1.24, a, a.folk || view.land, t, still, view.looks[a.role]);
       a.sx = x; a.sy = y - s * (a.paint ? .8 : .95); hits.push({ a, x: x - s * .4, y: y - s, w: s * .8, h: s * 1.05 });
     });
   }

@@ -86,26 +86,32 @@ function buddy(c, a, x, y, s, now, still) {
 const walkOf = land => (MOTION['walk-' + land] ? 'walk-' + land : 'walk-hanul');
 
 // 주민. unit은 몸 크기의 기준입니다. still이면 한 장면에 멈춰 섭니다.
-function person(c, x, y, unit, a, land, t, still) {
+function person(c, x, y, unit, a, land, t, still, look) {
   const dir = a.flip ? -1 : 1;
   oval(c, x, y, unit * .32, unit * .13, '#0003');
   if (a.role === 'farmer') {
-    const [i, k] = still ? [0, 0] : frameAt('farmer', t + a.seed * 700);
-    motion(c, 'farmer', i, x, y, unit, a.flip);
+    const [i, k] = still ? [0, 0] : frameAt(look, t + a.seed * 700);
+    motion(c, look, i, x, y, unit, a.flip);
     // 괭이가 땅을 찍는 네 번째 칸에서 흙이 튑니다.
-    if (i === 3) for (let n = 0; n < 4; n++) oval(c, x + dir * unit * (.62 + (n - 1.5) * .1 * (1 + k)), y - Math.sin(k * Math.PI) * unit * (.12 + n % 2 * .1), unit * .04, unit * .032, '#8a6238');
+    if (i === 3 && look === 'farmer') for (let n = 0; n < 4; n++) oval(c, x + dir * unit * (.62 + (n - 1.5) * .1 * (1 + k)), y - Math.sin(k * Math.PI) * unit * (.12 + n % 2 * .1), unit * .04, unit * .032, '#8a6238');
   } else if (a.role === 'scholar') {
-    const [i, k] = still ? [0, 0] : frameAt('scholar', t + a.seed * 2900);
-    motion(c, 'scholar', i, x, y, unit, a.flip);
-    if (i === 3) { c.globalAlpha = Math.sin(k * Math.PI); for (const n of [0, 1]) star(c, x + dir * unit * (.25 + n * .32), y - unit * (1.35 + k * .25 - n * .2), unit * .09, n ? '#fff' : '#ffc947'); c.globalAlpha = 1; }
-  } else motion(c, walkOf(land), a.moving && !still ? frameAt('walk-hanul', t + a.seed * 900)[0] : 1, x, y, unit, a.flip);
+    const [i, k] = still ? [0, 0] : frameAt(look, t + a.seed * 2900);
+    motion(c, look, i, x, y, unit, a.flip);
+    if (i === 3 && look === 'scholar') { c.globalAlpha = Math.sin(k * Math.PI); for (const n of [0, 1]) star(c, x + dir * unit * (.25 + n * .32), y - unit * (1.35 + k * .25 - n * .2), unit * .09, n ? '#fff' : '#ffc947'); c.globalAlpha = 1; }
+  } else if (a.role === 'tech') motion(c, look, still ? 0 : frameAt(look, t + a.seed * 1500)[0], x, y, unit, a.flip);
+  else motion(c, walkOf(land), a.moving && !still ? frameAt('walk-hanul', t + a.seed * 900)[0] : 1, x, y, unit, a.flip);
 }
 // 수비대 훈련: 마주 보고 번갈아 한 번씩 공격합니다.
-function drill(c, x, y, unit, a, stage, t, still) {
-  const name = 'guard' + stage, turn = ((t + a.seed * 1700 + (a.side > 0 ? 0 : 1300)) % 2600 + 2600) % 2600, [i, k] = still ? [0, 0] : frameAt(name, turn, false);
+function drill(c, x, y, unit, a, name, t, still) {
+  const turn = ((t + a.seed * 1700 + (a.side > 0 ? 0 : 1300)) % 2600 + 2600) % 2600, [i, k] = still ? [0, 0] : frameAt(name, turn, false);
   oval(c, x, y, unit * .36, unit * .15, '#0003');
   motion(c, name, i, x, y, unit, a.side > 0);
-  if (i === 2) star(c, x - a.side * unit * 1.02, y - unit * .55, unit * .2 * Math.sin(Math.min(1, k + .3) * Math.PI), '#ffe27a');
+  if (a.job === 'bow') { // 과녁과 날아가는 화살
+    const px = x - unit * 1.75, py = y + unit * 1.35;
+    c.fillStyle = '#8f5c31'; c.fillRect(px - unit * .04, py - unit * .5, unit * .08, unit * .5);
+    ['#fff', '#ef8054', '#fff', '#ef8054'].forEach((f, n) => oval(c, px, py - unit * .75, unit * (.26 - n * .065), unit * (.36 - n * .09), f));
+    if (i === 2) { const ax = x - unit * .6 + (px - x + unit * .6) * k, ay = y - unit * .75 + (py - y) * k; c.strokeStyle = '#6b4423'; c.lineWidth = unit * .05; c.beginPath(); c.moveTo(ax, ay); c.lineTo(ax + unit * .4, ay - unit * .1); c.stroke(); }
+  } else if (i === 2) star(c, x - a.side * unit * 1.02, y - unit * .55, unit * .2 * Math.sin(Math.min(1, k + .3) * Math.PI), '#ffe27a');
 }
 function star(c, x, y, r, fill) {
   const p = []; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, k = i % 2 ? r * .38 : r; p.push([x + Math.sin(a) * k, y - Math.cos(a) * k]); }

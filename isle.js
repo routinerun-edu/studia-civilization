@@ -33,14 +33,15 @@ const ISLE_RIM = (() => {
 const ISLE_TILES = Array.from({ length: 26 * 26 }, (_, i) => [i % 26 - 1, Math.floor(i / 26) - 1]).filter(([u, v]) => [[0, 0], [1, 0], [0, 1], [1, 1]].every(([a, b]) => onIsle(u + a, v + b, .965)));
 
 function teacherView(guests) {
-  const v = { kind: 'isle', isle: true, land: 'teacher', buddy: 'teacher', era: 5, stage: 5, techs: 36, lighthouse: true, guests, town: ISLE_TOWN.map(([id, x, y]) => ({ id, x, y })) };
+  const v = { kind: 'isle', isle: true, land: 'teacher', buddy: 'teacher', era: 5, stage: 5, techs: 36, looks: looksOfEra(5), lighthouse: true, guests, town: ISLE_TOWN.map(([id, x, y]) => ({ id, x, y })) };
   const list = v.actors = [];
   for (const [u, v, flip] of [[12, 6.6, true], [15.1, 4.4, false]]) list.push({ role: 'scholar', u, v, seed: u * .1, flip });
   for (const [x, y] of [[17.8, 5.7], [21.3, 5.9]]) list.push({ role: 'farmer', u: x - 1, v: y + .9, seed: x });
+  for (const [u, v] of [[19.6, 11.8], [19.6, 15.2]]) list.push({ role: 'tech', u, v, seed: v });
   for (let i = 0; i < 8; i++) list.push({ role: 'villager', road: true, roads: ISLE_ROADS, folk: TRIBES[i % 5].id, seed: i * .13 });
   // 광장 앞쪽. 대회 때는 친구들의 조수가 모이고, 평소에는 로봇 수비대가 훈련합니다.
   if (guests) guests.forEach((id, i) => { const k = i - (guests.length - 1) / 2; list.push({ role: 'guest', key: 'buddy/' + id, u: 14.2 + k * 1.05, v: 14.2 - k * 1.05, seed: i * .2 }); });
-  else for (let i = 0; i < 4; i++) list.push({ role: 'soldier', u: [14.5, 14.5, 9.2, 10.9][i], v: [9.2, 10.9, 14.5, 14.5][i], side: i % 2 ? -1 : 1, seed: (i >> 1) * .5 });
+  else for (let i = 0; i < 4; i++) list.push({ role: 'soldier', job: i < 2 ? 'guard' : 'rush', u: [14.5, 14.5, 9.2, 10.9][i], v: [9.2, 10.9, 14.5, 14.5][i], side: i % 2 ? -1 : 1, seed: (i >> 1) * .5 });
   list.push({ role: 'buddy', key: 'buddy/teacher', u: guests ? 9.4 : 14.6, v: guests ? 11.6 : 14.6, seed: .35 });
   return v;
 }

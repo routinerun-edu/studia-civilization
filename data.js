@@ -46,15 +46,15 @@ const TRIBES = [
 
 // 건설비는 [기존 게임]. 연구소의 필요 기술만 중세시대에 지을 수 있도록 나침반으로 바꿨습니다 [제안]
 const BUILDINGS = [
-  { id: 'farm', max: 3, zone: 'farm', era: 0, cost: 90, desc: '농장을 지으면 농부가 나와 곡식을 길러요. 우물과 함께면 수비대 체력 +3' },
+  { id: 'farm', max: 3, zone: 'farm', era: 0, cost: 90, desc: '농부가 곡식을 길러요.', pair: '우물이 있으면 수비대 체력 +3' },
   { id: 'fire', max: 2, zone: 'life', era: 0, cost: 40, desc: '주민들이 불가에 모여 이야기를 나눠요.' },
-  { id: 'hut', max: 3, zone: 'life', era: 0, cost: 60, desc: '오두막을 지으면 마을에 주민이 한 명 더 나와요.' },
-  { id: 'well', max: 2, zone: 'farm', era: 0, cost: 110, desc: '농장에 물을 대요. 농장과 함께면 수비대 체력 +3' },
-  { id: 'library', max: 2, zone: 'study', era: 1, cost: 150, need: 'writing', desc: '도서관을 지으면 연구원이 나와 책을 읽어요.' },
+  { id: 'hut', max: 3, zone: 'life', era: 0, cost: 60, desc: '주민들이 모여 사는 집이에요.' },
+  { id: 'well', max: 2, zone: 'farm', era: 0, cost: 110, desc: '농장에 맑은 물을 대요.', pair: '농장이 있으면 수비대 체력 +3' },
+  { id: 'library', max: 2, zone: 'study', era: 1, cost: 150, need: 'writing', desc: '연구원이 책을 읽고 기록해요.' },
   { id: 'temple', max: 1, zone: 'study', era: 1, cost: 180, desc: '마을의 역사를 기리는 신전이에요.' },
-  { id: 'wall', max: 1, zone: 'guard', era: 1, cost: 220, need: 'metal', desc: '요새를 지으면 수비대가 머물며 마을을 지켜요.', effect: '방어 +2' },
+  { id: 'wall', max: 1, zone: 'guard', era: 1, cost: 220, need: 'metal', desc: '수비대가 머물며 마을을 지켜요.', effect: '방어 +2', pair: '연구소가 있으면 공격 +1' },
   { id: 'mill', max: 2, zone: 'farm', era: 2, cost: 240, need: 'metal', desc: '바람의 힘으로 곡식을 빻아요.' },
-  { id: 'lab', max: 2, zone: 'study', era: 2, cost: 300, need: 'compass', desc: '연구소를 지으면 연구원이 나와 새로운 것을 발명해요. 요새와 함께면 공격 +1' },
+  { id: 'lab', max: 2, zone: 'study', era: 2, cost: 300, need: 'compass', desc: '연구원이 새로운 것을 발명해요.', pair: '수호 요새가 있으면 공격 +1' },
   { id: 'train', max: 2, zone: 'out', era: 3, cost: 370, need: 'steam', desc: '먼 마을까지 물건을 실어 날라요.' },
   { id: 'power', max: 1, zone: 'out', era: 4, cost: 480, need: 'energy', desc: '온 마을에 밤낮으로 전기를 보내요.' },
   { id: 'rocket', max: 1, zone: 'out', era: 5, cost: 650, need: 'ai', desc: '우주에서 지구를 관찰해요.' },
@@ -68,10 +68,26 @@ const BUILDINGS = [
   { id: 'hangar', max: 1, zone: 'guard', era: 5, cost: 450, need: 'robot', name: '로봇 격납고', desc: '로봇 친구들이 쉬고 정비해요.', effect: '공격 +1' },
 ];
 
+// 마을 사람 [사용자 확정 2026-12-28]. from은 나오는 건물, techs는 1~5단계로 자라는 연구, looks는 단계마다의 그림입니다.
+// 기술자는 산업시대부터 나와서 1, 2단계가 없습니다.
+const JOBS = [
+  { id: 'guard', name: '수비대', line: '마을을 지켜요', from: ['wall'], techs: ['guard', 'fort', 'engineer', 'radar', 'robot'], looks: ['guard1', 'guard2', 'guard3', 'guard4', 'guard5'] },
+  { id: 'rush', name: '돌격대', line: '앞으로 나가 공격해요', from: ['stable'], techs: ['horse', 'supply', 'rescue', 'air', 'shield'], looks: ['rush1', 'rush2', 'rush3', 'rush4', 'rush5'] },
+  { id: 'bow', name: '궁수대', line: '멀리서 공격해요', from: ['rampart'], techs: ['horse', 'supply', 'rescue', 'air', 'shield'], looks: ['bow1', 'bow2', 'bow3', 'bow4', 'bow5'] },
+  { id: 'farmer', name: '농부', line: '곡식을 길러요', from: ['farm', 'mill'], techs: ['water', 'gear', 'steam', 'energy', 'ai'], looks: ['farmer', 'farmer', 'farmer3', 'farmer3', 'farmer5'] },
+  { id: 'scholar', name: '연구원', line: '새 기술을 찾아요', from: ['library', 'lab'], techs: ['writing', 'print', 'school', 'net', 'ai'], looks: ['scholar', 'scholar', 'scholar3', 'scholar3', 'scholar5'] },
+  { id: 'tech', name: '기술자', line: '기계를 고쳐요', from: ['train', 'power', 'rocket'], techs: [null, null, 'steam', 'energy', 'ai'], looks: [null, null, 'tech3', 'tech3', 'tech5'] },
+];
+// 건물에서 일할 주민의 수. 여기 없는 건물은 주민이 없어도 됩니다.
+const CREW = { farm: 1, mill: 1, library: 1, lab: 1, wall: 2, stable: 2, rampart: 2, train: 1, power: 1, rocket: 1 };
+const HUT_PEOPLE = 4; // 오두막 한 채에 사는 주민 [사용자 확정]
+const HALL_PEOPLE = 2; // 본부에 사는 주민. 시대마다 한 명씩 늘어납니다.
+
 // 수비대 장비 [제안]. 단계마다 [시대, 비용]이고, 한 단계마다 stat이 add만큼 좋아집니다.
+// look은 1~5단계의 [이름, 그림]입니다. 능력치는 그대로이고 모습만 시대에 맞춰 바뀝니다.
 const GEARS = [
-  { id: 'axe', name: '튼튼 도끼', art: 'gear/axe', stat: 'atk', add: 1, effect: '공격 +1', lv: [[0, 60], [2, 150], [4, 280]] },
-  { id: 'buckler', name: '둥근 방패', art: 'gear/buckler', stat: 'def', add: 1, effect: '방어 +1', lv: [[0, 60], [2, 150], [4, 280]] },
+  { id: 'axe', look: [['튼튼 도끼', 'gear/axe'], ['강철 도끼', 'gear/atk2'], ['톱니 망치', 'gear/atk3'], ['튼튼 망치', 'gear/atk4'], ['별빛 망치', 'gear/atk5']], stat: 'atk', add: 1, effect: '공격 +1', lv: [[0, 60], [2, 150], [4, 280]] },
+  { id: 'buckler', look: [['둥근 방패', 'gear/buckler'], ['기사 방패', 'gear/def2'], ['톱니 방패', 'gear/def3'], ['투명 방패', 'gear/def4'], ['별빛 방패', 'gear/def5']], stat: 'def', add: 1, effect: '방어 +1', lv: [[0, 60], [2, 150], [4, 280]] },
   { id: 'lunch', name: '든든 도시락', art: 'gear/lunch', stat: 'hp', add: 1, effect: '체력 +1', lv: [[0, 30], [1, 60], [2, 100]] },
   { id: 'helmet', name: '안전모', art: 'gear/helmet', stat: 'hp', add: 2, effect: '체력 +2', lv: [[1, 80], [3, 160], [5, 280]] },
   { id: 'banner', name: '응원 깃발', art: 'gear/banner', stat: 'special', add: 1, effect: '특수 공격 +1', lv: [[1, 80], [3, 160], [5, 280]] },
@@ -206,6 +222,9 @@ const TALK = {
   farmer: ['문명의 주인님, 오늘은 밀이 한 뼘이나 자랐어요!', '주인님이 공부하시면 밭에도 힘이 나요.', '땀이 나지만 즐거워요. 곧 수확이에요!'],
   soldier: ['하나, 둘! 문명의 주인님을 위해 훈련 중입니다!', '방어 자세부터 다시! 도시는 저희가 지키겠습니다.', '군사 연구를 해 주시면 더 튼튼해질 거예요!'],
   scholar: ['문명의 주인님, 새로운 걸 알아낼 것 같아요!', '이 책 다음 장이 궁금해서 잠이 안 와요.', '다음에는 어떤 기술을 연구할까요?'],
+  rush: ['돌격대, 준비됐어요! 맨 앞은 저희에게 맡기세요.', '오늘은 달리기를 열 바퀴나 했어요!'],
+  bow: ['멀리 있는 과녁도 한 번에 맞힐 수 있어요!', '궁수대는 뒤에서 모두를 지켜 줘요.'],
+  tech: ['기계가 잘 돌아가는지 살펴보는 중이에요.', '나사 하나까지 꼼꼼하게! 그래야 안전해요.'],
   water: ['맑은 물 왔어요! 밭에 물 주러 가는 길이에요.', '우물을 지어 주셔서 농사가 쉬워졌어요.'],
   villager: ['문명의 주인님, {n}에 살게 되어 기뻐요!', '오늘 밤에는 모두 모여 옛이야기를 들을 거예요.', '주인님, 오늘 하루는 어떠셨어요?'],
   allDone: ['오늘 공부를 모두 마치셨다면서요? 마을에 소문이 다 났어요!', '역시 우리 문명의 주인님! 모두 자랑스러워해요.'],

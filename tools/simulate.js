@@ -8,7 +8,7 @@ const TYPES = [
   ['평일 절반만', .5, .6, [5, 6]],
   ['가끔 접속', .3, .4, [1, 3, 5, 6]],
 ];
-const run = new Function('TYPES', 'process', [load('assets.js'), load('data.js'), load('game.js')].join('\n') + `
+const run = new Function('TYPES', 'process', [load('assets.js'), load('data.js'), load('game.js'), load('people.js'), load('record.js')].join('\n') + `
 const GEARUP = !process.env.NOGEAR;
 const DAYS = 56, RUNS = 60, calm = b => (b.intent === 'spc' ? 'def' : b.my.en > 1 && b.intent !== 'def' ? 'spc' : 'atk');
 const fight = (s, id) => { const b = newBattle(s, id); while (!b.result) playTurn(b, calm(b)); return b.result; };
