@@ -109,7 +109,7 @@
     if (where !== 'me') return speak(a.role === 'buddy' ? (where === 'teacher' ? teacherLine() : foeOf(where).line) : a.role === 'guest' ? '이번 주에는 누가 가장 좋은 생각을 할까?' : '어서 오세요, 이웃 문명의 주인님! 천천히 구경하세요.', a, a.role === 'buddy' ? foeOf(where).name : NAMES[a.job || a.role]);
     if (a.role === 'buddy') return speak(hint(), a, byId(TRIBES, s.tribe).buddy);
     const n = doneToday(s).filter(isStudy).length, mood = n >= 6 ? TALK.allDone : n ? TALK.some : TALK.none;
-    speak((Math.random() < .4 ? pick(mood) : pick(TALK[a.job || a.role])).replace('{n}', `${s.name}의 도시`), a, NAMES[a.job || a.role]);
+    speak((Math.random() < .4 ? pick(mood) : pick(TALK[a.job] || TALK[a.role])).replace('{n}', `${s.name}의 도시`), a, NAMES[a.job || a.role]);
   }
   function hint() {
     const left = studyLeft(s), next = toNextEra(s), goal = s.goal && techPlan(s, s.goal);
@@ -320,7 +320,8 @@
 
   // ── 마음 온도 ──
   const heat = t => { if (t == null) return '#c9d6df'; const [a, z] = t < 50 ? [[74, 163, 216], [242, 190, 80]] : [[242, 190, 80], [232, 112, 70]], k = (t % 50 || (t === 100 ? 50 : 0)) / 50; return `rgb(${a.map((v, i) => Math.round(v + (z[i] - v) * k))})`; };
-  const thermo = t => `<i class="thermo" style="--t:${t ?? 0};--h:${heat(t)}" aria-hidden="true"><b></b></i>`;
+  // 온도를 고르기 전에는 빈 온도계, 고른 뒤에는 온도에 맞는 표정(0~3)을 보여 줍니다.
+  const thermo = t => (t == null ? `<i class="thermo" style="--t:0;--h:${heat(t)}" aria-hidden="true"><b></b></i>` : `<img class="moodface" src="assets/battle/mood${Math.min(3, Math.floor(t / 25))}.webp" alt="">`);
   let feel = null;
   function drawMood() { $('mood').innerHTML = `${thermo(feel.t)}<div><output>${feel.t}<small>도</small></output><b>${moodName(feel.t)}</b></div>`; $('modal').querySelectorAll('[data-act=moodwhy]').forEach(el => el.setAttribute('aria-pressed', el.dataset.id === feel.why)); }
   function moodInfo() {

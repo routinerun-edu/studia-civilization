@@ -14,7 +14,7 @@ function openStar(root, o) {
   const img = k => `<img src="assets/${k}.webp" alt="">`;
   root.className = 'star-scene'; root.hidden = false;
   root.innerHTML = `<div class="mtop"><div class="mphase"><div><b></b><small></small></div><i class="mclock" role="timer"></i></div><div class="mscore"></div><button type="button" class="btn alt mhelp" data-star="help">도움말</button><button type="button" class="btn alt" data-star="leave">그만하기</button></div>
-    <div class="mlegend"><span>${{ land: img('decor/flag') + '깃발: 턴마다 점수', guard: img('hall/' + o.halls[0]) + '먹구름이 못 오게', boss: '<i></i>빨간 칸: 피해요', carry: '<i class="gold"></i>보물: 본부로' }[b.mode]}</span><span>${img('land/crystal')}보석: 힘 카드</span><span>${img('land/hill')}산: 못 가요</span></div><div class="mboard"><canvas role="img" aria-label="결전이 벌어지는 섬"></canvas><div class="mbanner" aria-live="polite" hidden></div></div><div class="mpanel"></div><div class="mcover"></div>`;
+    <div class="mlegend"><span>${{ land: img('battle/land') + '깃발: 턴마다 점수', guard: img('battle/gate') + '먹구름이 못 오게', boss: '<i></i>빨간 칸: 피해요', carry: img('battle/chest') + '보물: 본부로' }[b.mode]}</span><span>${img('battle/gem')}보석: 힘 카드</span><span>${img('land/hill')}산: 못 가요</span></div><div class="mboard"><canvas role="img" aria-label="결전이 벌어지는 섬"></canvas><div class="mbanner" aria-live="polite" hidden></div></div><div class="mpanel"></div><div class="mcover"></div>`;
   const $ = q => root.querySelector(q), canvas = $('canvas'), c = canvas.getContext('2d'), panel = $('.mpanel'), cover = $('.mcover');
   const btn = (act, id, label, cls = 'btn', off) => `<button type="button" class="${cls}" data-star="${act}" data-id="${id}" ${off ? 'disabled' : ''}>${label}</button>`;
   const look = u => o.looks[sideOf(u)][u.role];
@@ -25,7 +25,12 @@ function openStar(root, o) {
   const BODY = () => (tall ? 1.12 : .96); // 병사의 키(칸 크기의 배수)
   const flat = ([q, r]) => [Math.sqrt(3) * (q + r / 2), 1.5 * r], hexAt = x => { const [a, z] = flat(x); return tall ? [z, -a * K] : [a, z * K]; }, px = ([x, y]) => [cx + x * S, cy + y * S];
   const spot = u => { const [x, y] = hexAt(u.at); return isHome(u.at) < 0 ? [x, y + .16] : u.ally ? [x + (u.role === 'bow' ? .33 : -.33), y + .28] : [x + (ROLES.indexOf(u.role) - 1) * .66, y + .5]; };
-  const pose = [], newPose = () => { while (pose.length < b.U.length) { const u = b.U[pose.length]; pose.push({ at: spot(u), f: 0, flip: u.p === 1 }); } }, floats = [], arrows = [], sparks = [];
+  // 이 결전에서 쓰는 움직이는 그림을 미리 불러옵니다.
+  ['gem', 'fx', 'skill', 'shot', ...{ land: ['flags'], guard: ['small', 'small-act', 'wind', 'wind-act', 'big', 'big-act', 'nest', 'gate'], boss: ['boss', 'boss-act', 'boss-down'], carry: ['chest'] }[b.mode]].forEach(k => fetchArt(MOTION[k][0]));
+  const pose = [], newPose = () => { while (pose.length < b.U.length) { const u = b.U[pose.length]; pose.push({ at: spot(u), f: 0, flip: u.p === 1 && !u.foe }); } }, floats = [], arrows = [], bursts = [];
+  // 한 번 나타났다 사라지는 효과. [그림, 칸]과 크기(칸 크기의 배수), 뜨는 높이를 고릅니다.
+  const HIT = ['fx', 0], BLOCK = ['fx', 1], DUST = ['fx', 2], CHEER = ['fx', 3], BOLT = ['skill', 0], GUST = ['skill', 1], WAVE = ['skill', 2];
+  const burst = (at, [name, i], size = 1.2, up = .6, ms = 480, flip = false) => bursts.push({ at, name, i, size, up, ms, flip, t: performance.now() });
   const settle = () => { newPose(); b.U.forEach((u, i) => { if (!pose[i].busy) pose[i].at = spot(u); }); };
   const size = () => {
     w = canvas.clientWidth; h = canvas.clientHeight; if (!w || !h) return; const d = Math.min(2.5, devicePixelRatio || 1); canvas.width = w * d; canvas.height = h * d; c.setTransform(d, 0, 0, d, 0, 0); tall = h > w * .8;
@@ -77,25 +82,18 @@ function openStar(root, o) {
     if (plan?.kind === 'stay') chip('제자리', x, y + S * .5, '#6d7b85');
     if (u.card) { const show = !u.p || u.seen; word(show ? '+' + u.card : '?', x + S * .34, y - S * BODY() * .7, S * .24, '#fff', '#7a4bb0'); }
   }
-  // 먹구름. 지피티 그림을 받으면 이 그림을 바꿉니다.
+  // 먹구름. p.act가 [그림 이름, 칸]이면 그 장면을, 아니면 움직이기를 반복합니다.
+  // p.hp는 아직 맞는 장면이 나오기 전이라 줄어들지 않은 힘입니다.
+  const CLOUD_TOP = { small: 123, wind: 158, big: 81, boss: 56 };
   function beast(u, x, y, p, t) {
-    const [k, body, dark] = { small: [.5, '#7d82b8', '#5a5f94'], wind: [.46, '#7fc0d6', '#4c93ad'], big: [.68, '#5b5796', '#3d3a6e'], boss: [1.15, '#4e3c86', '#33265f'] }[u.role], r = S * k, hop = calm ? 0 : Math.sin(t / 380 + x) * r * .07, sx = p.shake ? Math.sin(t / 18) * r * .1 : 0, X = x + sx, Y = y - r * .75 - hop - (p.up || 0) * S;
-    oval(c, x, y, r * .9, r * .28, '#1b2f4540');
-    for (const [col, g, d] of [['#fff', r * .09, 0], [dark, 0, r * .1], [body, 0, 0]]) for (const [a, z, q] of [[-.62, .18, .42], [.62, .18, .42], [-.3, -.22, .5], [.34, -.2, .48], [0, .12, .62]]) oval(c, X + a * r, Y + z * r + d, q * r + g, q * r * .92 + g, col);
-    const eye = u.role === 'small' || u.role === 'wind'; for (const e of [-1, 1]) { oval(c, X + e * r * .25, Y + r * .02, r * .13, r * .16, '#fff'); oval(c, X + e * r * .25 - r * .03, Y + r * .05, r * .07, r * .09, '#1d1838'); if (!eye) { c.save(); c.translate(X + e * r * .25, Y - r * .2); c.rotate(-e * .45); c.fillStyle = '#1d1838'; c.fillRect(-r * .17, -r * .035, r * .34, r * .07); c.restore(); } }
-    c.strokeStyle = '#1d1838'; c.lineWidth = r * .06; c.lineCap = 'round'; c.beginPath(); c.arc(X, Y + r * (eye ? .28 : .42), r * .13, eye ? .2 : Math.PI + .2, eye ? Math.PI - .2 : -.2); c.stroke();
-    if (u.role === 'wind') { c.strokeStyle = '#fff'; for (const e of [0, 1]) { c.beginPath(); c.moveTo(X + r * .9, Y + r * (.1 + e * .3)); c.quadraticCurveTo(X + r * 1.2, Y + r * (e * .3), X + r * 1.45, Y + r * (.1 + e * .3)); c.stroke(); } }
-    if (!eye) poly(c, [[-.1, .55], [.16, .55], [.04, .78], [.2, .78], [-.14, 1.15], [-.02, .88], [-.18, .88]].map(([a, z]) => [X + a * r + r * .5, Y + z * r - r * .1]), '#ffc21f');
-    if (u.role === 'boss') { poly(c, [[-.4, -.58], [-.46, -1.02], [-.2, -.8], [0, -1.12], [.2, -.8], [.46, -1.02], [.4, -.58]].map(([a, z]) => [X + a * r, Y + z * r]), '#ffc947'); for (const a of [-.2, 0, .2]) oval(c, X + a * r, Y - r * .7, r * .05, r * .06, '#e8485e'); }
-    const bw = Math.max(S * .8, r * 1.3), by = Y - r * (u.role === 'boss' ? 1.35 : .95), bh = Math.max(12, S * .2); c.fillStyle = '#fff'; c.beginPath(); c.roundRect(x - bw / 2 - 2, by - bh / 2 - 2, bw + 4, bh + 4, bh); c.fill(); c.fillStyle = '#d9d3ea'; c.beginPath(); c.roundRect(x - bw / 2, by - bh / 2, bw, bh, bh); c.fill();
-    c.fillStyle = '#e8485e'; c.beginPath(); c.roundRect(x - bw / 2, by - bh / 2, Math.max(bh, bw * u.hp / u.max), bh, bh); c.fill(); word('힘 ' + u.hp, x, by, bh * .85, '#2a1840');
+    const [, , k, foot] = MOTION[u.role], [name, i] = p.act || [u.role, calm ? 0 : frameAt(u.role, t + pose.indexOf(p) * 370)[0]], gone = p.act && i === 3 && !name.startsWith('boss-act');
+    if (!gone) oval(c, x, y, S * k * .32, S * k * .1, '#1b2f4540');
+    motion(c, name, i, x + (p.shake && !calm ? Math.sin(t / 18) * S * .05 : 0), y - (p.up || 0) * S, S, p.flip); if (gone) return;
+    const hp = p.hp ?? u.hp, bw = Math.max(S * .8, S * k * .42), bh = Math.max(12, S * .2), by = y - S * k * (foot - CLOUD_TOP[u.role]) / 512 - bh * .7; c.fillStyle = '#fff'; c.beginPath(); c.roundRect(x - bw / 2 - 2, by - bh / 2 - 2, bw + 4, bh + 4, bh); c.fill(); c.fillStyle = '#d9d3ea'; c.beginPath(); c.roundRect(x - bw / 2, by - bh / 2, bw, bh, bh); c.fill();
+    c.fillStyle = '#e8485e'; c.beginPath(); c.roundRect(x - bw / 2, by - bh / 2, Math.max(bh, bw * hp / u.max), bh, bh); c.fill(); word('힘 ' + hp, x, by, bh * .85, '#2a1840');
   }
-  // 보물 상자
-  function chest(x, y, s) {
-    c.fillStyle = '#fff'; c.beginPath(); c.roundRect(x - s * .56, y - s * .82, s * 1.12, s * .88, s * .16); c.fill();
-    c.fillStyle = '#8a4f22'; c.fillRect(x - s * .48, y - s * .42, s * .96, s * .42); c.fillStyle = '#b26a2e'; c.beginPath(); c.roundRect(x - s * .48, y - s * .75, s * .96, s * .38, [s * .16, s * .16, 0, 0]); c.fill();
-    c.fillStyle = '#ffc947'; for (const a of [-.4, .28]) c.fillRect(x + a * s, y - s * .75, s * .12, s * .75); c.fillRect(x - s * .48, y - s * .45, s * .96, s * .09); c.fillStyle = '#fff1b8'; c.beginPath(); c.roundRect(x - s * .1, y - s * .52, s * .2, s * .24, s * .05); c.fill();
-  }
+  // 보물 상자. s는 상자의 너비, i는 닫힘(0)부터 활짝 열림(3)까지입니다.
+  const chest = (x, y, s, i = 0) => motion(c, 'chest', i, x, y, s, false);
   function draw(t) {
     if (!alive) return; raf = requestAnimationFrame(draw); if (!w || document.hidden) return;
     const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5cc6e0'); g.addColorStop(1, '#2f97c4'); c.fillStyle = g; c.fillRect(0, 0, w, h);
@@ -109,18 +107,18 @@ function openStar(root, o) {
       if (n) [top, face, side] = [own == null ? '#ffe9a0' : STAR_COLORS[own], '#fff1c4', '#d8ab43']; if (home >= 0) [top, face, side] = [STAR_COLORS[home], '#a6e06d', shadeHex(STAR_COLORS[home], .7)];
       poly(c, ring(X, Y + S * .11, S * .95), side); poly(c, ring(X, Y, S * .95), top); poly(c, ring(X, Y, S * .82), can.some(a => a.kind !== 'move') ? '#ffd2c4' : can.length ? shadeHex(face, 1.12) : face);
       if (bow && home < 0 && !can.length && hexFar(picked.at, x) <= 2 && !MINI.hill.includes(k) && hexFar(picked.at, x)) { c.strokeStyle = '#1f7a4c'; c.lineWidth = S * .045; c.setLineDash([S * .12, S * .12]); line(ring(X, Y, S * .76), true); c.setLineDash([]); }
-      if (b.danger && phase !== 'end' && inDanger(b, x)) { const a = calm ? .42 : .36 + Math.sin(t / 240) * .12; c.globalAlpha = a; poly(c, ring(X, Y, S * .9), '#e02f1f'); c.globalAlpha = 1; c.strokeStyle = '#c4210f'; c.lineWidth = S * .06; line(ring(X, Y, S * .88), true); things.push([Y - S * .4, () => word('위험', X, Y - S * .32 * (K / .64), Math.max(11, S * .2), '#fff', '#c4210f')]); }
+      if (b.danger && phase !== 'end' && inDanger(b, x)) { const a = calm ? .42 : .36 + Math.sin(t / 240) * .12; c.globalAlpha = a; poly(c, ring(X, Y, S * .9), '#e02f1f'); c.globalAlpha = 1; c.strokeStyle = '#c4210f'; c.lineWidth = S * .06; line(ring(X, Y, S * .88), true); things.push([Y - S * .4, () => motion(c, 'skill', 3, X, Y - S * .06, S * .95)]); }
       if (can.length) { const war = can.some(a => a.kind !== 'move'); c.lineWidth = S * .1; c.strokeStyle = war ? '#d8432c' : '#fff'; line(ring(X, Y, S * .84), true); if (!war) { const m = calm ? 1 : 1 + Math.sin(t / 260) * .14; oval(c, X, Y, S * .24 * m, S * .24 * K * m, STAR_COLORS[0]); } else things.push([Y + S * .7, () => chip(can.some(a => a.kind === 'fight') ? coop ? '때리기' : '겨루기' : '쏘기', X, Y + S * .68, '#d8432c', .25)]); }
       if (hint && sameHex(hint.c.at, x)) things.push([Y + S * .9, () => { const by = Y - S * .15 - (calm ? 0 : Math.abs(Math.sin(t / 300)) * S * .16); chip(hint.c.kind === 'stay' ? '여기 있기' : '추천', X, by - S * .42, '#a35a00', .3); poly(c, [[X - S * .15, by - S * .16], [X + S * .15, by - S * .16], [X, by + S * .06]], '#a35a00'); }]);
       if (n) { const at = tall ? [X, Y + S * .5 * (K / .64)] : [X + S * .42, Y + S * .28]; if (n === 4) things.push([Y - S * .3, () => { sprite(c, 'decor/lighthouse', X, Y + S * (tall ? .1 : -.05), S * (tall ? .78 : 1.15)); word('4점', X, Y + S * (tall ? .3 : .5), Math.max(12, S * .26), '#4b3200', '#ffc947'); }]);
         else things.push([Y + S * (tall ? .98 * K / .6 : .3), () => word('2점', ...at, Math.max(11, S * .22), '#4b3200', '#ffc947')]);
-        if (own != null) things.push([Y - S * .05, () => { const fx = X - S * .6; c.fillStyle = '#7a5530'; c.fillRect(fx, Y - S * .72, S * .06, S * .8); const v = calm ? 0 : Math.sin(t / 300 + X) * S * .04; poly(c, [[fx + S * .05, Y - S * .72], [fx + S * .52, Y - S * .56 + v], [fx + S * .05, Y - S * .38]], STAR_COLORS[own]); }]); }
-      if (MINI.gem.includes(k)) things.push([Y - S * .1, () => { const n = gemWait(b, x), up = n || calm ? 0 : Math.sin(t / 420) * S * .05; c.globalAlpha = n ? .3 : 1; sprite(c, 'land/crystal', X, Y + S * (tall ? .16 : .3) - up, S * (tall ? .74 : 1) * (n ? .6 : 1)); c.globalAlpha = 1; word(n ? `${n}턴 뒤` : '힘 카드', X, Y + S * (tall ? .32 : .5), Math.max(11, S * .2), '#fff', n ? '#6d7b85' : '#7a4bb0'); }]);
-      if (MINI.hill.includes(k)) things.push([Y - S * .1, () => sprite(c, 'land/hill', X, Y + S * .3, S * 1.2)]);
-      if (b.loot) b.loot.forEach((l, i) => { if (sameHex(l.home, x) && l.wait) things.push([Y, () => word(`보물 ${l.wait}턴 뒤`, X, Y + S * .3, Math.max(11, S * .2), '#fff', '#6d7b85')]); if (l.at && !l.wait && sameHex(l.at, x)) things.push([Y - S * .02, () => { chest(X, Y + S * .22 - (calm ? 0 : Math.abs(Math.sin(t / 400 + i)) * S * .07), S * (tall ? .62 : .8)); word('보물', X, Y + S * (tall ? .36 : .46), Math.max(11, S * .2), '#4b3200', '#ffc947'); }]); });
-      if (home === 1 && b.mode === 'guard') { things.push([Y - S * .2, () => { for (let i = 0; i < 4; i++) { const a = (calm ? 0 : t / 900) + i * 1.57; oval(c, X + Math.cos(a) * S * .3, Y - S * .3 + Math.sin(a) * S * .16, S * .5, S * .36, i % 2 ? '#4e3c86' : '#6a5aa8'); } word('먹구름 둥지', X, Y - S * 1.05, Math.max(12, S * .24), '#fff', '#4e3c86'); }]); continue; }
+        if (own != null) things.push([Y - S * .05, () => motion(c, 'flags', own * 2 + (calm ? 0 : Math.floor(t / 320 + X) % 2), X - S * .38, Y + S * .12, S)]); }
+      if (MINI.gem.includes(k)) things.push([Y - S * .1, () => { const n = gemWait(b, x); motion(c, 'gem', 3 - Math.min(3, n), X, Y + S * (tall ? .12 : .32), S * (tall ? .78 : 1)); word(n ? `${n}턴 뒤` : '힘 카드', X, Y + S * (tall ? .22 : .5), Math.max(11, S * .2), '#fff', n ? '#6d7b85' : '#7a4bb0'); }]);
+      if (MINI.hill.includes(k)) things.push([Y - S * .1, () => sprite(c, 'land/hill', X, Y + S * .3, S * (tall ? 1.05 : 1.2))]);
+      if (b.loot) b.loot.forEach((l, i) => { if (sameHex(l.home, x) && l.wait) things.push([Y, () => { motion(c, 'shot', 3, X, Y - S * (tall ? .22 : .08), S * 1.1); word(`보물 ${l.wait}턴 뒤`, X, Y + S * (tall ? .16 : .3), Math.max(11, S * .2), '#fff', '#6d7b85'); }]); if (l.at && !l.wait && sameHex(l.at, x)) things.push([Y - S * .02, () => { chest(X, Y + S * (tall ? .12 : .24), S * (tall ? .74 : .95), !calm && (t + i * 700) % 1900 < 260 ? 1 : 0); word('보물', X, Y + S * (tall ? .22 : .46), Math.max(11, S * .2), '#4b3200', '#ffc947'); }]); });
+      if (home === 1 && b.mode === 'guard') { things.push([Y - S * .2, () => { motion(c, 'nest', calm ? 0 : frameAt('nest', t)[0], X, Y, S); word('먹구름 둥지', X, Y - S * 1.05, Math.max(12, S * .24), '#fff', '#4e3c86'); }]); continue; }
       if (home === 0 && b.gate != null) things.push([Y + S * 1.3, () => chip(`성문 ${b.gate}/${b.gateMax}`, X - (tall ? S * 1.7 : 0), tall ? Y + S * .2 : Y + S * 1.12, '#17603a', .26)]);
-      if (home >= 0) things.push([Y - S * .2, () => { sprite(c, 'hall/' + o.halls[home], X, Y + S * .1, S * 1.8); word(home ? '선생님 편' : '우리 편', X, tall && !home ? Y + S * .98 : Y - S * 1.6, Math.max(12, S * .26), '#fff', STAR_COLORS[home]); }]);
+      if (home >= 0) things.push([Y - S * .2, () => { if (b.gate == null) sprite(c, 'hall/' + o.halls[home], X, Y + S * .1, S * 1.8); else motion(c, 'gate', b.gate <= 0 ? 3 : b.gate === b.gateMax ? 0 : b.gate * 2 > b.gateMax ? 1 : 2, X, Y + S * .1, S * (tall ? .85 : 1)); word(home ? '선생님 편' : '우리 편', X, tall && !home ? Y + S * .98 : Y - S * 1.6, Math.max(12, S * .26), '#fff', STAR_COLORS[home]); }]);
     }
     // 내가 정한 일. 갈 칸에 흐린 모습을 미리 세우고 발자국으로 잇습니다. 상대의 계획은 보이지 않습니다.
     const marks = phase === 'plan' ? b.plans[0].filter(p => p.kind !== 'stay') : [];
@@ -129,8 +127,8 @@ function openStar(root, o) {
     newPose(); b.U.forEach((u, i) => things.push([px(pose[i].at)[1] + (pose[i].busy ? S * .3 : 0), () => figure(u, i, t)]));
     things.sort((a, z) => a[0] - z[0]).forEach(a => a[1]());
     const now = performance.now();
-    for (const a of arrows) { const k = Math.min(1, (now - a.t) / a.ms), [x1, y1] = px(a.from), [x2, y2] = px(a.to), x = x1 + (x2 - x1) * k, y = y1 + (y2 - y1) * k - Math.sin(k * Math.PI) * S * .5 - S * .6; c.save(); c.translate(x, y); c.rotate(Math.atan2(y2 - y1 - Math.cos(k * Math.PI) * S * 1.5, x2 - x1)); c.fillStyle = '#fff'; c.fillRect(-S * .32, -S * .04, S * .12, S * .08); c.fillStyle = '#7a4a20'; c.fillRect(-S * .22, -S * .025, S * .4, S * .05); poly(c, [[S * .16, -S * .07], [S * .32, 0], [S * .16, S * .07]], '#4a5a66'); c.restore(); }
-    for (const a of sparks) { const k = (now - a.t) / 420; if (k > 1) continue; const [x, y] = px(a.at); star(c, x, y - S * .6, S * (.3 + k * .5), `rgba(255,201,71,${1 - k})`); star(c, x, y - S * .6, S * (.16 + k * .3), `rgba(255,255,255,${1 - k})`); }
+    for (const a of arrows) { const k = Math.min(1, (now - a.t) / a.ms), [x1, y1] = px(a.from), [x2, y2] = px(a.to), x = x1 + (x2 - x1) * k, y = y1 + (y2 - y1) * k - Math.sin(k * Math.PI) * S * .5 - S * .6; c.save(); c.translate(x, y); c.rotate(Math.atan2(y2 - y1 - Math.cos(k * Math.PI) * S * 1.5, x2 - x1)); motion(c, 'shot', a.star ? 1 : 0, 0, 0, S * .9); c.restore(); }
+    for (const a of bursts) { const k = (now - a.t) / a.ms; if (k > 1) continue; const [x, y] = px(a.at); c.globalAlpha = Math.min(1, (1 - k) * 2.5); motion(c, a.name, a.i, x, y - S * a.up, S * a.size * (calm ? 1 : .7 + .3 * Math.min(1, k * 4)), a.flip); c.globalAlpha = 1; }
     for (const a of floats) { const k = (now - a.t) / a.ms; if (k > 1) continue; const [x, y] = px(a.at); c.globalAlpha = Math.min(1, (1 - k) * 3); word(a.text, x, y - S * (1.75 + (calm ? 0 : k * .35)), S * a.size, a.color, a.back); c.globalAlpha = 1; }
   }
   raf = requestAnimationFrame(draw);
@@ -140,7 +138,7 @@ function openStar(root, o) {
     if (calm) { p.at = to; p.busy = false; return wait(150); }
     return new Promise(done => { const t0 = performance.now(), go = () => { if (!alive) return; const k = Math.min(1, (performance.now() - t0) / ms), e = k * k * (3 - 2 * k); p.at = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e]; p.up = hop ? Math.abs(Math.sin(k * Math.PI * hop)) * .14 : 0; if (k < 1) requestAnimationFrame(go); else { p.up = 0; p.busy = false; done(); } }; go(); });
   }
-  const face = i => { pose[i].flip = b.U[i].p === 1; pose[i].f = 0; };
+  const face = i => { pose[i].flip = b.U[i].p === 1 && !b.U[i].foe; pose[i].f = 0; };
 
   // 무슨 일이 있었는지 한 줄로 적어 줍니다.
   function tell(ev) {
@@ -151,7 +149,7 @@ function openStar(root, o) {
   }
 
   // ── 부대가 움직이는 모습 ──
-  const gem = (ev, me) => { if (ev.loot) { o.sound(ev.loot === 'home' ? 'win' : 'coin'); float(me.at, ev.loot === 'home' ? '보물을 옮겼어요!' : '보물을 들었어요!', '#a35a00', 1300, .28); score(); } if (ev.gem) { o.sound('learn'); float(me.at, '힘 카드 +1장', '#7a4bb0', 1100, .26); } };
+  const gem = (ev, me) => { if (ev.loot) { if (ev.loot === 'home') { burst(me.at, ['chest', 2], 1, .9, 300); setTimeout(() => alive && burst(me.at, ['chest', 3], 1, .9, 1100), calm ? 0 : 280); burst(me.at, CHEER, 2, 1.1, 1200); } o.sound(ev.loot === 'home' ? 'win' : 'coin'); float(me.at, ev.loot === 'home' ? '보물을 옮겼어요!' : '보물을 들었어요!', '#a35a00', 1300, .28); score(); } if (ev.gem) { o.sound('learn'); burst(me.at, ['shot', 2], .8, 1.2, 900); float(me.at, '힘 카드 +1장', '#7a4bb0', 1100, .26); } };
   async function show(ev) {
     const i = b.U.indexOf(ev.u), me = pose[i];
     if (ev.kind === 'miss') { float(me.at, '길이 바뀌어 못 했어요', '#6d7b85', 1100, .24); return wait(700); }
@@ -161,33 +159,47 @@ function openStar(root, o) {
     you.flip = way > 0; me.flip = way < 0;
     const say = () => { float(start === me.at ? start : me.at, `힘 ${ev.power[0]}`, STAR_COLORS[ev.u.p], 1500); float(at, `힘 ${ev.power[1]}`, STAR_COLORS[ev.foe.p], 1500); };
     if (ev.kind === 'shoot') {
-      say(); me.f = 1; await wait(520); me.f = 2; const a = { from: me.at, to: at, t: performance.now(), ms: calm ? 1 : 380 }; arrows.push(a); await wait(380); arrows.splice(arrows.indexOf(a), 1); sparks.push({ at, t: performance.now() }); o.sound(ev.won >= 0 ? 'hit' : 'guard'); me.f = 3; await wait(260);
+      say(); me.f = 1; await wait(520); me.f = 2; const a = { from: me.at, to: at, t: performance.now(), ms: calm ? 1 : 380 }; arrows.push(a); await wait(380); arrows.splice(arrows.indexOf(a), 1); burst(at, ev.won >= 0 ? HIT : BLOCK); o.sound(ev.won >= 0 ? 'hit' : 'guard'); me.f = 3; await wait(260);
     } else {
-      me.f = 1; await tween(i, [at[0] - way * .75, at[1] + .12], 320); me.busy = you.busy = true; me.flip = way < 0; say(); await wait(420); me.f = you.f = 2; sparks.push({ at: [at[0] - way * .35, at[1]], t: performance.now() }); o.sound(ev.won === ev.u.p ? 'hit' : 'guard'); await wait(260); me.f = you.f = 3; await wait(420);
+      me.f = 1; await tween(i, [at[0] - way * .75, at[1] + .12], 320); me.busy = you.busy = true; me.flip = way < 0; say(); await wait(420); me.f = you.f = 2; burst([at[0] - way * .35, at[1]], ev.won < 0 ? BLOCK : HIT); o.sound(ev.won === ev.u.p ? 'hit' : 'guard'); await wait(260); me.f = you.f = 3; await wait(420);
     }
     const lost = ev.won < 0 ? -1 : ev.won === ev.u.p ? j : i;
     if (lost < 0) float(at, ev.kind === 'shoot' ? '막았어요!' : '비겼어요!', '#6d7b85', 900, .28); else float(pose[lost].at, ev.down ? '한 턴 쉬어요' : '하트 -1', '#b43a24', 1000, .28);
     await wait(420);
     me.f = you.f = 0; const back = [];
-    if (ev.down) pose[lost].busy = false; // 쉬는 부대는 사라졌다가 본부에서 나옵니다.
+    if (ev.down) { burst(pose[lost].at, DUST, 1.1, .3, 600); pose[lost].busy = false; } // 쉬는 부대는 사라졌다가 본부에서 나옵니다.
     for (const n of [i, j]) { const u = b.U[n]; if (u.rest) { pose[n].at = spot(u); pose[n].busy = false; } else back.push(tween(n, spot(u), 420, 1)); }
-    await Promise.all(back); [i, j].forEach(face); score(); if (ev.flag) { o.sound('coin'); float(me.at, '깃발을 꽂았어요!', STAR_COLORS[ev.u.p], 1000, .26); } gem(ev, me); return wait(260);
+    await Promise.all(back); [i, j].forEach(face); score(); if (ev.flag) { o.sound('coin'); burst(me.at, CHEER, 1.5, .6, 700); float(me.at, '깃발을 꽂았어요!', STAR_COLORS[ev.u.p], 1000, .26); } gem(ev, me); return wait(260);
   }
 
+  // 맞은 먹구름. 힘이 남으면 움찔하고 돌아오고, 다 없어지면 흩어져 사라집니다.
+  async function reel(p, u, down) {
+    p.busy = true; p.shake = true; const big = u.role === 'boss', name = big ? 'boss-down' : u.role + '-act'; p.act = [name, big ? 0 : 2]; await wait(420); p.shake = false;
+    if (down) { for (const n of big ? [1, 2] : []) { p.act = [name, n]; await wait(420); } p.act = [name, 3]; if (big) burst(p.at, CHEER, 3.6, 1, 1100); await wait(big ? 900 : 420); }
+    p.busy = false; p.act = null;
+  }
   // 먹구름과 싸우는 모습
   async function showCloud(ev) {
-    const i = b.U.indexOf(ev.u), me = pose[i], cut = (at, n, down) => { float(at, `-${n}`, '#b43a24', 900, .36); sparks.push({ at, t: performance.now() }); o.sound('hit'); if (down) float([at[0], at[1] - .4], '물리쳤어요!', '#2b8a59', 1200, .28); };
-    const struck = (at, h) => { sparks.push({ at, t: performance.now() }); o.sound(h.blocked ? 'guard' : 'hit'); float(at, h.blocked ? '막았어요!' : h.down ? '한 턴 쉬어요' : '하트 -1', h.blocked ? '#2b8a59' : '#b43a24', 1100, .28); };
-    if (ev.kind === 'crawl') return tween(i, hexSpot(ev.to), 300, 1).then(() => wait(60));
-    if (ev.kind === 'tower') { const a = { from: hexAt(MINI.homes[0]), to: me.at, t: performance.now(), ms: calm ? 1 : 420 }; me.busy = true; float(a.from, '탑이 쏴요!', '#17603a', 900, .26); arrows.push(a); await wait(420); arrows.splice(arrows.indexOf(a), 1); cut(me.at, ev.hit, ev.down); await wait(380); me.busy = false; return score(); }
-    if (ev.kind === 'gate') { me.busy = true; await tween(i, [hexAt(MINI.homes[0])[0], hexAt(MINI.homes[0])[1] + .3], 380, 1); float(me.at, '성문을 두드렸어요!', '#b43a24', 1100, .28); sparks.push({ at: me.at, t: performance.now() }); o.sound('hit'); score(); return wait(600); }
-    if (ev.kind === 'bite') { const at = hexSpot(ev.at), from = me.at; me.shake = true; await tween(i, [from[0] + (at[0] - from[0]) * .4, from[1] + (at[1] - from[1]) * .4], 200); struck(at, ev.hit); await wait(260); me.shake = false; await tween(i, from, 200); const j = b.U.indexOf(ev.hit.u); pose[j].at = spot(ev.hit.u); return wait(160); }
-    if (ev.kind === 'smash') { me.shake = true; banner('대장이 빨간 칸을 때려요!'); await wait(650); o.sound('spc'); for (const x of ev.tiles) sparks.push({ at: hexSpot(x), t: performance.now() }); for (const h of ev.hits) struck(hexSpot(h.at), h); await wait(ev.hits.length ? 900 : 500); me.shake = false; banner(ev.hits.length ? '' : '모두 피했어요!'); for (const h of ev.hits) pose[b.U.indexOf(h.u)].at = spot(h.u); await wait(ev.hits.length ? 100 : 700); return banner(''); }
+    const i = b.U.indexOf(ev.u), me = pose[i], cut = (at, n, down) => { delete pose[b.U.indexOf(ev.foe)].hp; float(at, `-${n}`, '#b43a24', 900, .36); burst(at, HIT); o.sound('hit'); if (down) float([at[0], at[1] - .4], '물리쳤어요!', '#2b8a59', 1200, .28); };
+    const struck = (at, h) => { burst(at, h.blocked ? BLOCK : HIT); if (h.down) burst(at, DUST, 1.1, .3, 700); o.sound(h.blocked ? 'guard' : 'hit'); float(at, h.blocked ? '막았어요!' : h.down ? '한 턴 쉬어요' : '하트 -1', h.blocked ? '#2b8a59' : '#b43a24', 1100, .28); };
+    if (ev.foe && ev.hit) pose[b.U.indexOf(ev.foe)].hp = ev.foe.hp + ev.hit;
+    const act = (p, u, n) => { p.act = n == null ? null : [u.role + '-act', n]; }, turn = (p, x) => { if (Math.abs(x - p.at[0]) > .05) p.flip = x > p.at[0]; };
+    if (ev.kind === 'crawl') return tween(i, hexSpot(ev.to), 300, 1).then(() => { me.flip = false; return wait(60); });
+    if (ev.kind === 'tower') { const a = { from: hexAt(MINI.homes[0]), to: me.at, t: performance.now(), ms: calm ? 1 : 420, star: true }; me.busy = true; float(a.from, '탑이 쏴요!', '#17603a', 900, .26); arrows.push(a); await wait(420); arrows.splice(arrows.indexOf(a), 1); cut(me.at, ev.hit, ev.down); await reel(me, ev.u, ev.down); return score(); }
+    if (ev.kind === 'gate') { const at = hexAt(MINI.homes[0]); me.busy = true; act(me, ev.u, 0); await wait(220); act(me, ev.u, 1); await tween(i, [at[0], at[1] + .3], 380, 1); me.busy = true; burst(me.at, HIT, 1.5); burst(me.at, DUST, 1.6, .1, 700); float(me.at, '성문을 두드렸어요!', '#b43a24', 1100, .28); o.sound('hit'); score(); await wait(260); act(me, ev.u, 3); await wait(420); me.busy = false; act(me); return wait(200); }
+    if (ev.kind === 'bite') { const at = hexSpot(ev.at), from = me.at; turn(me, at[0]); act(me, ev.u, 0); await wait(200); act(me, ev.u, 1); if (ev.u.role === 'wind') burst([(at[0] + from[0]) / 2, (at[1] + from[1]) / 2], GUST, 1.1, .5, 420, me.flip); const way = me.flip; await tween(i, [from[0] + (at[0] - from[0]) * .4, from[1] + (at[1] - from[1]) * .4], 200); me.flip = way; if (ev.u.role === 'big') burst(at, BOLT, 1.5, .7, 420); struck(at, ev.hit); await wait(260); act(me); await tween(i, from, 200); me.flip = false; const j = b.U.indexOf(ev.hit.u); pose[j].at = spot(ev.hit.u); return wait(160); }
+    if (ev.kind === 'smash') {
+      banner('대장이 빨간 칸을 때려요!'); act(me, ev.u, 0); await wait(280); act(me, ev.u, 1); await wait(420); act(me, ev.u, 2); o.sound('spc');
+      // 내려찍는 순간에 충격파, 바람, 번개가 함께 나옵니다. 칸마다 가장 알맞은 효과를 고릅니다.
+      const has = k => ev.skills.includes(k); if (has('near')) burst(me.at, WAVE, 4.6, 0, 700); else burst(me.at, DUST, 2.4, .1, 600);
+      for (const x of ev.tiles) { const at = hexSpot(x), far = hexFar(x, ev.u.at); if (has('bolt') && (ev.skills.length === 1 || b.U.some(u => !u.foe && sameHex(u.at, x)) || ev.hits.some(h => sameHex(h.at, x)))) burst(at, BOLT, 1.6, .7, 650); else if (has('breath')) burst(at, GUST, 1.2, .2, 700, at[0] > me.at[0]); else if (far > 1) burst(at, HIT); }
+      for (const h of ev.hits) struck(hexSpot(h.at), h); await wait(260); act(me, ev.u, 3); await wait(ev.hits.length ? 640 : 260); act(me); banner(ev.hits.length ? '' : '모두 피했어요!'); for (const h of ev.hits) pose[b.U.indexOf(h.u)].at = spot(h.u); await wait(ev.hits.length ? 100 : 700); return banner('');
+    }
     // 우리가 때리거나 쏩니다.
     const j = b.U.indexOf(ev.foe), you = pose[j], at = you.at, way = Math.sign(at[0] - me.at[0]) || 1; me.busy = you.busy = true; me.flip = way < 0;
     if (ev.kind === 'shoot') { me.f = 1; await wait(420); me.f = 2; const a = { from: me.at, to: at, t: performance.now(), ms: calm ? 1 : 340 }; arrows.push(a); await wait(340); arrows.splice(arrows.indexOf(a), 1); }
     else { me.f = 1; await tween(i, [at[0] - way * .8, at[1] + .1], 320); me.busy = true; me.flip = way < 0; me.f = 2; await wait(140); }
-    you.shake = true; cut(at, ev.hit, ev.down); me.f = 3; await wait(420); you.shake = false; me.f = 0; you.busy = false; await tween(i, spot(ev.u), 300, 1); face(i); score(); gem(ev, me); return wait(200);
+    cut(at, ev.hit, ev.down); me.f = 3; await reel(you, ev.foe, ev.down); me.f = 0; await tween(i, spot(ev.u), 300, 1); face(i); score(); gem(ev, me); return wait(200);
   }
   const hexSpot = x => { const [a, z] = hexAt(x); return [a, z + .16]; };
 
@@ -212,7 +224,7 @@ function openStar(root, o) {
       help = rows + (coop ? '' : '<small>상대도 동시에 움직이니 결과가 달라질 수 있어요.</small>');
     }
     const cards = []; if (picked && !planOf(b, picked)) cards.push('<button type="button" class="mcard stay" data-star="stand"><b>제자리<br>지키기</b></button>');
-    if (picked) { const n = p.arms[picked.role]; cards.push(`<button type="button" class="mcard" data-star="card" data-id="arm" ${!n || picked.card ? 'disabled' : ''}>${img({ guard: 'gear/buckler', rush: 'gear/axe', bow: 'gear/banner' }[picked.role])}<b>무기 +${n || 0}</b></button>`, `<button type="button" class="mcard" data-star="card" data-id="study" ${!p.study || picked.card ? 'disabled' : ''}>${img('tech/writing')}<b>힘 +2</b><i>${p.study}</i></button>`); }
+    if (picked) { const n = p.arms[picked.role]; cards.push(`<button type="button" class="mcard" data-star="card" data-id="arm" ${!n || picked.card ? 'disabled' : ''}>${img({ guard: 'gear/buckler', rush: 'gear/axe', bow: 'gear/banner' }[picked.role])}<b>무기 +${n || 0}</b></button>`, `<button type="button" class="mcard" data-star="card" data-id="study" ${!p.study || picked.card ? 'disabled' : ''}>${img('battle/card')}<b>힘 +2</b><i>${p.study}</i></button>`); }
     for (const id of p.town) { const t = byId(TOWN_CARDS, id); cards.push(`<button type="button" class="mcard town" data-star="town" data-id="${id}" title="${t.text}">${img(t.art)}<b>${t.name}</b></button>`); }
     panel.innerHTML = `<div class="mtip">${help}</div><div class="munits">${units}</div><div class="mrow"><div class="mcards">${cards.join('')}</div><button type="button" class="btn mstart ${done === mine.filter(u => !u.rest).length ? 'go' : ''}" data-star="start">스타트!</button></div>`;
   }
@@ -251,11 +263,11 @@ function openStar(root, o) {
   }
 
   // ── 준비와 주사위 ──
-  const GEM = ['land/crystal', '<b>보석</b>을 먹으면 힘을 2 올리는 카드가 한 장 생겨요. 3턴 뒤에 다시 자라요.'], HILL_RULE = ['land/hill', '<b>산</b>은 지나갈 수 없어요. 돌아가거나 화살로 넘겨 쏴요.'], BACK = ['building/hut', '우리 병사는 <b>세 부대</b>예요. 하트가 다 없어지면 한 턴 쉬고 본부에서 다시 나와요.'];
-  const RULES = { land: [['decor/flag', '<b>10턴 동안 하는 땅따먹기</b>예요. 노란 땅에 깃발을 꽂으면 턴마다 2점, 가운데 등대는 4점이에요.'], ['tech/guard', '같은 칸에서 만나면 <b>힘</b>이 센 쪽이 이기고 1점을 받아요.'], GEM, HILL_RULE, BACK],
-    guard: [['building/rampart', '<b>10턴 동안 성문을 지키면 이겨요.</b> 먹구름이 본부에 닿으면 성문이 1 줄고, 천둥 먹구름은 2 줄여요.'], ['buddy/teacher', '<b>파란 부대</b>는 선생님이 보내 준 우리 편이에요. 알아서 도와줘요.'], ['building/wall', `내가 지은 건물이 도와줘요. ${b.gateMax > 3 ? `성벽 덕분에 성문이 ${b.gateMax}예요.` : '수호 요새와 성벽 망루를 지으면 성문이 튼튼해져요.'} ${b.tower ? '봉화대나 통신탑이 턴마다 먹구름을 쏴요.' : '봉화대나 통신탑을 지으면 턴마다 먹구름을 쏴요.'}`], ['tech/shield', '<b>수비대</b>는 옆에 온 먹구름을 붙잡아요. 제자리를 지키면 공격을 한 번 막아요.'], GEM, HILL_RULE, BACK],
-    boss: [['tech/shield', '<b>10턴 안에 대장의 힘을 0으로 만들면 이겨요.</b> 때릴 때마다 힘이 줄어요.'], ['tech/radar', '대장이 때릴 칸은 <b>빨간색</b>으로 미리 보여요. 턴이 끝날 때 거기 있으면 하트가 줄어요.'], ['tech/writing', `이번 주 공부 4개마다 우리 힘이 1씩 세져요. 지금은 <b>+${b.force || 0}</b>, 가장 많으면 +3이에요.`], ['tech/guard', '<b>수비대</b>가 제자리를 지키면 공격을 한 번 막아요.'], GEM, HILL_RULE, BACK],
-    carry: [['land/mine', `<b>보물 ${HAUL_GOAL}개를 먼저 본부로 옮기면 이겨요.</b> 10턴이 끝나면 많이 옮긴 쪽이 이겨요.`], ['tech/compass', '보물이 있는 칸에 가면 저절로 들어요. 우리 본부에 닿으면 한 개를 옮긴 거예요.'], ['tech/guard', '보물을 든 상대와 겨뤄 이기면 보물을 떨어뜨려요. 보물을 들고는 겨루지 못해요.'], GEM, HILL_RULE, BACK] }[b.mode];
+  const GEM = ['battle/gem', '<b>보석</b>을 먹으면 힘을 2 올리는 카드가 한 장 생겨요. 3턴 뒤에 다시 자라요.'], HILL_RULE = ['land/hill', '<b>산</b>은 지나갈 수 없어요. 돌아가거나 화살로 넘겨 쏴요.'], BACK = ['building/hut', '우리 병사는 <b>세 부대</b>예요. 하트가 다 없어지면 한 턴 쉬고 본부에서 다시 나와요.'];
+  const RULES = { land: [['battle/land', '<b>10턴 동안 하는 땅따먹기</b>예요. 노란 땅에 깃발을 꽂으면 턴마다 2점, 가운데 등대는 4점이에요.'], ['tech/guard', '같은 칸에서 만나면 <b>힘</b>이 센 쪽이 이기고 1점을 받아요.'], GEM, HILL_RULE, BACK],
+    guard: [['battle/gate', '<b>10턴 동안 성문을 지키면 이겨요.</b> 먹구름이 본부에 닿으면 성문이 1 줄고, 천둥 먹구름은 2 줄여요.'], ['buddy/teacher', '<b>파란 부대</b>는 선생님이 보내 준 우리 편이에요. 알아서 도와줘요.'], ['building/wall', `내가 지은 건물이 도와줘요. ${b.gateMax > 3 ? `성벽 덕분에 성문이 ${b.gateMax}예요.` : '수호 요새와 성벽 망루를 지으면 성문이 튼튼해져요.'} ${b.tower ? '봉화대나 통신탑이 턴마다 먹구름을 쏴요.' : '봉화대나 통신탑을 지으면 턴마다 먹구름을 쏴요.'}`], ['tech/shield', '<b>수비대</b>는 옆에 온 먹구름을 붙잡아요. 제자리를 지키면 공격을 한 번 막아요.'], GEM, HILL_RULE, BACK],
+    boss: [['battle/boss', '<b>10턴 안에 대장의 힘을 0으로 만들면 이겨요.</b> 때릴 때마다 힘이 줄어요.'], ['battle/warn', '대장이 때릴 칸은 <b>빨간색</b>으로 미리 보여요. 턴이 끝날 때 거기 있으면 하트가 줄어요.'], ['tech/writing', `이번 주 공부 4개마다 우리 힘이 1씩 세져요. 지금은 <b>+${b.force || 0}</b>, 가장 많으면 +3이에요.`], ['tech/guard', '<b>수비대</b>가 제자리를 지키면 공격을 한 번 막아요.'], GEM, HILL_RULE, BACK],
+    carry: [['battle/chest', `<b>보물 ${HAUL_GOAL}개를 먼저 본부로 옮기면 이겨요.</b> 10턴이 끝나면 많이 옮긴 쪽이 이겨요.`], ['tech/compass', '보물이 있는 칸에 가면 저절로 들어요. 우리 본부에 닿으면 한 개를 옮긴 거예요.'], ['tech/guard', '보물을 든 상대와 겨뤄 이기면 보물을 떨어뜨려요. 보물을 들고는 겨루지 못해요.'], GEM, HILL_RULE, BACK] }[b.mode];
   const rules = RULES.map(([a, t]) => `<div class="goal">${img(a)}<span>${t}</span></div>`).join(''), roles = () => `<div class="mroles">${ROLES.map((k, i) => { const suit = suitOf(b.U[i]); return `<div><img data-face="${k}" ${suit ? `src="${suit.face}"` : ''} alt=""><b>${ROLE_NAME[k]}</b><strong>${REACH[k][0]}</strong><span>${coop ? REACH[k][1].replace('옆 칸과 겨뤄요', '옆 칸을 때려요').replace('겨뤄요', '때려요') : REACH[k][1]}<br>${coop ? { guard: '지키면 한 번 막아요', rush: '힘이 1 더 세요', bow: '화살은 산도 넘어가요' }[k] : REACH[k][2] + '<br>' + STRONG[k]}</span></div>`; }).join('')}</div>`;
   const sides = b.mode === 'boss' ? '' : '<p class="msides"><i style="background:#e8604c"></i>빨강은 우리 편 <i style="background:#3c6fdd"></i>파랑은 선생님 편</p>', open = html => { cover.hidden = false; cover.innerHTML = `<div class="card">${html}</div>`; cover.scrollTop = 0; };
   const pips = n => `<div class="dice" aria-label="${n}">${Array.from({ length: 9 }, (_, i) => `<i class="${({ 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] })[n].includes(i) ? 'on' : ''}"></i>`).join('')}</div>`;
@@ -282,7 +294,7 @@ function openStar(root, o) {
   canvas.addEventListener('click', tap);
   const DO = {
     leave() { if (phase === 'ready') return o.onLeave(); cover.hidden = false; cover.innerHTML = `<div class="card"><h2>결전을 그만할까요?</h2><p class="mid">지금까지의 점수는 남지 않아요. 오늘 다시 도전할 수 있어요.</p><div class="row">${btn('stay', '', '계속하기', 'btn alt')}${btn('quit', '', '그만하기')}</div></div>`; },
-    help() { open(`<h2>도움말</h2>${sides}${roles()}${rules}${b.mode === 'land' ? `<div class="goal">${img('decor/flag')}<span>깃발은 떠나도 남아요. 상대가 와서 꽂으면 그때 바뀌어요.</span></div>` : ''}<div class="goal">${img('tech/writing')}<span><b>힘 카드</b>는 겨루기 전에 숨겨 두고 한 번 써요.${coop ? '' : ' 옆 칸에 우리 궁수대가 있으면 힘 +1이에요.'}</span></div><p class="small mid">보는 동안 시간은 멈춰요.</p><div class="row">${b.guide ? btn('unguide', '', '가이드 끄기', 'btn alt') : ''}${btn('stay', '', '계속하기')}</div>`); },
+    help() { open(`<h2>도움말</h2>${sides}${roles()}${rules}${b.mode === 'land' ? `<div class="goal">${img('battle/land')}<span>깃발은 떠나도 남아요. 상대가 와서 꽂으면 그때 바뀌어요.</span></div>` : ''}<div class="goal">${img('battle/card')}<span><b>힘 카드</b>는 겨루기 전에 숨겨 두고 한 번 써요.${coop ? '' : ' 옆 칸에 우리 궁수대가 있으면 힘 +1이에요.'}</span></div><p class="small mid">보는 동안 시간은 멈춰요.</p><div class="row">${b.guide ? btn('unguide', '', '가이드 끄기', 'btn alt') : ''}${btn('stay', '', '계속하기')}</div>`); },
     alone() { b.guide = false; ready(); }, together() { b.guide = true; ready(); }, unguide() { b.guide = false; thinking = 0; advice = null; cover.hidden = true; controls(); },
     stand() { setPlan(b, picked, { kind: 'stay', at: picked.at }); o.sound('tap'); nextUnit(); controls(); },
     follow() { const { c: go, card } = advice.a, u = picked; if (card && hideCard(b, u, card)) float(pose[b.U.indexOf(u)].at, `카드 +${u.card}`, '#7a4bb0', 900, .28); setPlan(b, u, go); o.sound('tap'); nextUnit(); controls(); },

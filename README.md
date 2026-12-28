@@ -15,7 +15,7 @@
 | `fight.js` | 친구 대전 장면의 동작 |
 | `star.js` | 미니 별빛 결전 규칙과 가이드(`guidePlans`, `adviseStar`). 땅, 점수, 턴 수는 `MINI`, 정하는 시간은 `PLAN_TIME`(첫 턴 90초, 그다음 60초), 선생님이 봐주는 정도는 `TEACHER_DIZZY`(클수록 쉬움) |
 | `quest.js` | 땅따먹기 말고 다른 결전 세 가지의 규칙: 마을 지키기(guard), 대장 괴물 잡기(boss), 보물 나르기(carry). 요일은 `BATTLE_WEEK`, 먹구름은 `CLOUDS`와 `WAVES`, 어려운 정도는 `HARD`와 대장의 `hp`, 보물 나르기는 star.js의 `CARRY_DIZZY` |
-| `mini.js` | 미니 별빛 결전 화면. 주사위, 정하기, 스타트, 차례로 보여 주기 |
+| `mini.js` | 미니 별빛 결전 화면. 주사위, 정하기, 스타트, 차례로 보여 주기. 먹구름과 효과 그림은 `assets.js`의 `MOTION`(sheet/58~79)에 있고, 단추와 안내에 쓰는 작은 그림은 `assets/battle` |
 | `world.js` | 대륙 지도 그리기 |
 | `kit.js` | 이어 붙이는 성벽 |
 | `ui.js` | 화면과 버튼 |

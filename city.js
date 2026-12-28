@@ -242,7 +242,7 @@ function drawCity(c, w, h, view, cam, t, o = {}) {
       for (let i = 0; i < 5; i++) { const q = (age * 2.2 + i / 5) % 1; oval(c, x + (i - 2) * tw * .5, y - q * tw * .4, tw * .2 * (1 - q * .5), tw * .13 * (1 - q), '#fff8'); }
     } else {
       const j = age < 2 && !still ? 1 + Math.sin((age - 1.4) * 14) * .06 * (2 - age) : 1;
-      oval(c, x, y - tw * .5, tw * 1.25, tw * .56, '#0002'); sprite(c, houseArt(b.id), x, y, s, { sy: j });
+      oval(c, x, y - tw * .5, tw * 1.25, tw * .56, '#0002'); if (j !== 1 || !MOTION[b.id] || !alive(c, b.id, x, y, tw, t + b.x * 370, still)) sprite(c, houseArt(b.id), x, y, s, { sy: j });
       if (age > 1.4 && age < 2.6) for (let i = 0; i < 7; i++) { const a = i * .9, r = (age - 1.4) * tw * 1.7; c.globalAlpha = Math.max(0, 2.6 - age); star(c, x + Math.cos(a) * r, y - tw + Math.sin(a) * r * .8, tw * .16, i % 2 ? '#ffc947' : '#fff'); c.globalAlpha = 1; }
     }
     if (age > 2 && ['hut', 'train', 'power'].includes(b.id)) for (let i = 0; i < 3; i++) { const q = (t / 2600 + i / 3 + b.x * .2) % 1; oval(c, x + tw * (.25 + q * .25), y - tw * (1.5 + q), tw * (.1 + q * .16), tw * (.09 + q * .12), `rgba(255,255,255,${.5 * (1 - q)})`); }

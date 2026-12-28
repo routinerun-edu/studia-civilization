@@ -3,10 +3,10 @@
 // boss 대장 괴물 잡기: 대장이 때릴 칸을 미리 보고 피하면서 힘을 모아 쓰러뜨립니다.
 // carry 보물 나르기: 보물을 본부로 먼저 세 개 옮기면 이깁니다.
 const BATTLES = [
-  { id: 'land', name: '별빛 땅따먹기', art: 'decor/flag', text: '노란 땅에 깃발을 꽂아 점수를 모아요' },
-  { id: 'guard', name: '마을 지키기', art: 'building/rampart', text: '선생님과 한편이 되어 먹구름을 막아요' },
-  { id: 'boss', name: '대장 괴물 잡기', art: 'tech/shield', text: '셋이 힘을 모아 대장 먹구름을 물리쳐요' },
-  { id: 'carry', name: '보물 나르기', art: 'land/mine', text: '보물을 우리 본부로 먼저 옮겨요' },
+  { id: 'land', name: '별빛 땅따먹기', art: 'battle/land', text: '노란 땅에 깃발을 꽂아 점수를 모아요' },
+  { id: 'guard', name: '마을 지키기', art: 'battle/guard', text: '선생님과 한편이 되어 먹구름을 막아요' },
+  { id: 'boss', name: '대장 괴물 잡기', art: 'battle/boss', text: '셋이 힘을 모아 대장 먹구름을 물리쳐요' },
+  { id: 'carry', name: '보물 나르기', art: 'battle/carry', text: '보물을 우리 본부로 먼저 옮겨요' },
 ];
 const BATTLE_WEEK = ['land', 'guard', 'boss', 'carry', 'land', 'guard', 'boss']; // 월요일부터
 const battleToday = s => BATTLE_WEEK[(new Date(today(s) + 'T12:00').getDay() + 6) % 7];
@@ -44,7 +44,7 @@ function aimBoss(b, rnd = Math.random) {
   const ring = AROUND, i = Math.floor(rnd() * 6), side = [0, 1, 2].map(n => AROUND[(i + n) % 6]);
   const near = () => ring, breath = () => [...side, ...side.map(([q, r]) => [q * 2, r * 2]), ...[0, 1].map(n => [side[n][0] + side[n + 1][0], side[n][1] + side[n + 1][1]])], bolt = () => matesOf(b).map(u => u.at);
   const list = [near, breath, bolt], k = Math.floor(rnd() * 3), boss = b.U.find(u => u.foe), pick = boss.hp * 2 <= boss.max ? [list[k], list[(k + 1) % 3]] : [list[k]];
-  const mark = list => { const seen = new Set(); return list.flatMap(f => f()).filter(x => { const key = hx(...x); return inBoard(x) && isHome(x) < 0 && !MINI.hill.includes(key) && !seen.has(key) && seen.add(key); }); };
+  const mark = list => { const seen = new Set(); b.skills = list.map(f => f.name); return list.flatMap(f => f()).filter(x => { const key = hx(...x); return inBoard(x) && isHome(x) < 0 && !MINI.hill.includes(key) && !seen.has(key) && seen.add(key); }); };
   b.danger = mark(pick); if (!b.danger.length) b.danger = mark([near]); // 모두 본부에 있으면 번개 대신 둘레를 때립니다
 }
 
@@ -65,7 +65,7 @@ function strike(b, u, c, ev) {
 function bite(b, u) { if (u.brace) { u.brace = false; return { u, blocked: true }; } return { u, blocked: false, down: hurt(b, u, false) }; }
 // 먹구름의 차례. 한 가지 일을 할 때마다 화면이 보여 줄 내용을 내놓습니다.
 function* foeSteps(b) {
-  if (b.mode === 'boss') { const boss = foesOf(b)[0]; if (boss) yield { kind: 'smash', u: boss, tiles: b.danger, hits: matesOf(b).filter(u => inDanger(b, u.at)).map(u => ({ at: u.at, ...bite(b, u) })) }; return; }
+  if (b.mode === 'boss') { const boss = foesOf(b)[0]; if (boss) yield { kind: 'smash', u: boss, tiles: b.danger, skills: b.skills || ['near'], hits: matesOf(b).filter(u => inDanger(b, u.at)).map(u => ({ at: u.at, ...bite(b, u) })) }; return; }
   const home = MINI.homes[0], order = () => foesOf(b).sort((a, z) => walkFar(a.at, home) - walkFar(z.at, home));
   const near = order()[0]; if (b.tower && near && walkFar(near.at, home) < 5) { const at = near.at; yield { kind: 'tower', u: near, foe: near, at, hit: b.tower, down: hitCloud(b, near, b.tower) }; }
   const held = new Set();

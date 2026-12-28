@@ -144,7 +144,7 @@ function drawWorld(c, w, h, v, cam, t, o = {}) {
   // 만난 국경의 반짝임
   for (const id of Object.keys(v.w.met)) { const e = borderWith(v.w, id); if (!e) continue; const [p, q] = e.map(unpk), [x, y] = at((p[0] + q[0]) / 2 + .5, (p[1] + q[1]) / 2 + .5); for (let i = 0; i < 3; i++) { const f = (t / 1800 + i / 3) % 1; c.globalAlpha = Math.sin(f * Math.PI); star(c, x + (i - 1) * tw * .24, y - tw * (.2 + f * .5), tw * .07, i % 2 ? '#fff' : '#ffc947'); c.globalAlpha = 1; } }
   // 아스테리아를 오가는 배
-  { const f = (Math.sin(t / 5200) + 1) / 2, [x, y] = at(ISLE_AT[0] + 1.35 + f * .5, ISLE_AT[1] - .75 - f * .75); sprite(c, 'land/boat', x, y + tw * .1 + Math.sin(t / 600) * tw * .02, tw * .52, { flip: Math.cos(t / 5200) > 0 }); }
+  { const f = (Math.sin(t / 5200) + 1) / 2, [x, y] = at(ISLE_AT[0] + 1.35 + f * .5, ISLE_AT[1] - .75 - f * .75); const by = y + tw * .1 + Math.sin(t / 600) * tw * .02, flip = Math.cos(t / 5200) > 0; if (!alive(c, 'boat', x, by, tw, t, calm.matches, flip)) sprite(c, 'land/boat', x, by, tw * .52, { flip }); }
   v.spot = id => {
     const p = id === 'teacher' ? [ISLE_AT[0] + 1.02, ISLE_AT[1] + 1.02] : id === 'free' ? [SLOTS[v.slots - 1][0] + .8, SLOTS[v.slots - 1][1] + .8] : [SLOTS[v.w.seat[id]][0] + 1, SLOTS[v.w.seat[id]][1] + 1];
     return at(...p);
