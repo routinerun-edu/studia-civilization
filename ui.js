@@ -32,7 +32,7 @@
   const play = k => { if (!prefs.sound) return; try { ac ||= new AudioContext(); if (ac.state === 'suspended') ac.resume(); SOUND[k](); } catch { /* 소리를 낼 수 없는 기기 */ } };
 
   // ── 저장과 알림 ──
-  const save = () => { if (!s) return; store.set(s.trial ? TRIAL_KEY : KEY, s); if (!store.ok) toast('이 브라우저에는 저장할 수 없어요. 설정에서 기록 코드를 복사해 두세요.'); };
+  const save = () => { if (!s) return; const key = s.trial ? TRIAL_KEY : online.key(), old = JSON.stringify(store.get(key)); store.set(key, s); if (!s.trial && old !== JSON.stringify(s)) online.changed(); if (!store.ok) toast('이 브라우저에는 저장할 수 없어요. 설정에서 기록 코드를 복사해 두세요.'); };
   let toastTimer = 0;
   const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 3200); };
 
@@ -378,9 +378,10 @@
   }
   function settings() {
     modal(`<h2>설정</h2><label class="field">문명 주인님 이름<input id="set-name" maxlength="12" value="${esc(s.name)}"></label>${btn('rename', '', '이름 저장', 'btn alt')}
+      <h3>내 아이디</h3>${online.id ? `<p class="small"><b>${esc(online.id)}</b> ${saveNote()}</p>${btn('logout', '', '로그아웃', 'btn alt')}` : `<p class="small">선생님께 받은 아이디로 들어가면 다른 기기에서도 이어서 할 수 있어요.</p>${btn('login', '', '내 아이디로 들어가기', 'btn alt')}`}
       <h3>미리 체험하기</h3><p class="small">원하는 시대의 예시 도시를 볼 수 있어요. 내 기록은 따로 안전하게 남아요.</p><div class="eras">${ERAS.map((e, i) => btn('trial', i, e.name.replace('시대', '').replace(' 문명', ''), 'btn alt')).join('')}</div>
       <h3>공부와 마을</h3><div class="row">${btn('editplan', '', '공부 일정', 'btn alt')}${btn('records', '', '내 기록', 'btn alt')}${btn('people', '', '마을 사람들', 'btn alt')}</div>
-      <h3>내 기록 옮기기</h3><p class="small">기록은 이 브라우저에만 저장돼요. 코드를 복사해 두면 다른 기기에서도 이어서 할 수 있어요.</p><textarea id="set-code" rows="2" aria-label="기록 코드" placeholder="다른 기기의 기록 코드를 붙여 넣어요"></textarea><div class="row">${btn('export', '', '코드 복사', 'btn alt')}${btn('import', '', '불러오기', 'btn alt')}</div>
+      <h3>내 기록 옮기기</h3><p class="small">${online.id ? '문명을 따로 보관하고 싶을 때 코드를 복사해 두세요.' : '기록은 이 브라우저에만 저장돼요. 코드를 복사해 두면 다른 기기에서도 이어서 할 수 있어요.'}</p><textarea id="set-code" rows="2" aria-label="기록 코드" placeholder="다른 기기의 기록 코드를 붙여 넣어요"></textarea><div class="row">${btn('export', '', '코드 복사', 'btn alt')}${btn('import', '', '불러오기', 'btn alt')}</div>
       <div class="row">${btn('askreset', '', '처음부터 다시', 'btn alt')}${btn('ok', '', '닫기')}</div>`);
   }
 
@@ -444,7 +445,11 @@
   function intro(step) {
     $('intro').hidden = false; $('intro').className = quiz ? 'side' : '';
     const q = quiz, card = h => { $('intro').innerHTML = `<div class="intro-card">${h}</div>`; };
-    if (step === 'title') return card(`<h1>스터디아<small>문명의 시작</small></h1><p>내가 공부한 만큼 자라는 나만의 문명. 주민들이 새로운 문명의 주인님을 기다리고 있어요.</p>${btn('quiz', '', '내 종족 찾으러 가기', 'btn wide')}<button type="button" class="link" data-act="trial" data-id="3">산업시대 도시 먼저 체험하기</button>`);
+    if (step === 'title') return card(`<h1>스터디아<small>문명의 시작</small></h1><p>내가 공부한 만큼 자라는 나만의 문명. 주민들이 새로운 문명의 주인님을 기다리고 있어요.</p>${online.id ? `<p class="small">${esc(online.id)} 아이디로 들어왔어요.</p>${btn('quiz', '', '내 종족 찾으러 가기', 'btn wide')}<button type="button" class="link" data-act="logout">다른 아이디로 들어가기</button>` : `${btn('login', '', '내 아이디로 들어가기', 'btn wide')}${btn('quiz', '', '아이디 없이 시작하기', 'btn alt wide')}`}<button type="button" class="link" data-act="trial" data-id="3">산업시대 도시 먼저 체험하기</button>`);
+    if (step === 'login') {
+      card(`<h2>내 아이디로 들어가기</h2><p>선생님께 받은 아이디와 비밀번호를 넣어요. 어느 기기에서든 내 문명을 이어서 키울 수 있어요.</p><form id="login"><label class="field">아이디<input id="login-id" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" required></label><label class="field">비밀번호<input id="login-pw" name="password" type="password" autocomplete="current-password" required></label><p id="login-note" role="alert"></p><button class="btn wide">들어가기</button></form><button type="button" class="link" data-act="backtitle">돌아가기</button>`);
+      return $('login-id').focus({ preventScroll: true });
+    }
     if (q.n < QUIZ.length) return card(`<p class="small">${q.n + 1} / ${QUIZ.length} 정답은 없어요. 마음 가는 대로 골라요</p>${bar(q.n / QUIZ.length * 100)}<h2>${QUIZ[q.n].q}</h2><div class="answers">${QUIZ[q.n].a.map((a, i) => btn('answer', i, a[0], '')).join('')}</div>`);
     const t = byId(TRIBES, q.tribe), name = $('intro-name')?.value ?? q.name ?? '';
     card(`<h2>${q.tribe === q.best ? `${t.name}이 잘 어울려요!` : t.name}</h2><div class="tribes">${[...TRIBES].sort((a, b) => (b.id === q.best) - (a.id === q.best)).map(x => `<button type="button" data-act="tribe" data-id="${x.id}" aria-pressed="${x.id === q.tribe}">${art('buddy/' + x.id)}${x.name}${x.id === q.best ? '<small>추천</small>' : ''}</button>`).join('')}</div>
@@ -459,7 +464,52 @@
     setTimeout(() => { if (s && !tab && where === 'me') talk(stage.view.actors.find(a => a.role === 'buddy')); }, 900);
     if (!prefs.walk) setTimeout(() => { if (s && !tab && where === 'me' && $('modal').hidden) { prefs.walk = true; store.set(PREF_KEY, prefs); toast(`땅을 누르면 ${byId(TRIBES, s.tribe).buddy}${jong(byId(TRIBES, s.tribe).buddy) ? '이' : ''}가 그곳으로 가요.`); } }, 8000);
   }
-  const start = () => { const saved = cleanState(store.get(KEY)); if (saved) enter(saved); else { s = null; quiz = null; stage.view = introView(); render(); intro('title'); } };
+  const start = () => { const saved = cleanState(store.get(online.key())); if (saved) enter(saved); else { s = null; quiz = null; stage.view = introView(); render(); intro('title'); } };
+
+  // ── 로그인 ──
+  let choice = null; // 두 문명 가운데 하나를 고르는 중. 고르기 전에는 창이 닫히지 않습니다.
+  const cardOf = (o, title, pick) => `<button type="button" class="pickciv" data-act="pickciv" data-id="${pick}">${art('buddy/' + o.tribe)}<span><b>${title}</b>${esc(o.name)}의 ${ERAS[eraOf(o.growth)].name}<small>성장 점수 ${o.growth}, 건물 ${o.town.length}채, 연구 ${o.techs.length}개</small></span></button>`;
+  function chooseCiv(here, there, done, words) {
+    choice = done;
+    modal(`<h2>어느 문명을 이어서 할까요?</h2><p class="mid">${words} 고르지 않은 문명은 사라져요.</p>${cardOf(here, '이 기기의 문명', 'here')}${cardOf(there, '내 아이디에 저장된 문명', 'there')}`);
+  }
+  // 대전이나 다른 창이 끝난 뒤에 보여 줍니다.
+  const whenFree = fn => { if (battle || duel || cup || placing || !$('modal').hidden) setTimeout(whenFree, 1000, fn); else fn(); };
+  online.on = r => {
+    if (r.is === 'newer' && (booting || s?.trial)) return online.settle(r.far, true);
+    if (booting) return void (late = r);
+    whenFree(() => {
+      // 기다리는 동안 이 기기에서 바뀐 것이 없으면 묻지 않고 이어 갑니다.
+      if (r.is === 'newer' && !online.waiting) { online.settle(r.far, true); if (!s?.trial) start(); return toast('다른 기기에서 하던 문명을 불러왔어요.'); }
+      const here = cleanState(store.get(online.key())), there = cleanState(r.far.state);
+      if (!here || !there) { online.settle(r.far, !here); return start(); }
+      chooseCiv(here, there, pick => { online.settle(r.far, pick === 'there'); if (!s?.trial) start(); }, '두 기기에서 따로 놀아서 문명이 둘이 되었어요.');
+    });
+  };
+  // 로그인하기 전에 이 기기에서 키우던 문명을 옮길지 한 번 묻습니다.
+  function bringGuest() {
+    const guest = cleanState(store.get(KEY)), asked = online.key() + '.asked', there = cleanState(store.get(online.key()));
+    if (!guest || store.get(asked)) return start();
+    const move = () => { store.set(online.key(), guest); store.del(KEY); online.changed(); online.push(); };
+    const done = pick => { store.set(asked, true); if (pick === 'here') move(); start(); };
+    if (there) return chooseCiv(guest, there, done, '이 기기에도 키우던 문명이 있어요.');
+    choice = done;
+    modal(`${heroArt('buddy/' + guest.tribe)}<h2>이 문명을 내 아이디로 옮길까요?</h2><p class="mid">이 기기에서 키우던 ${esc(guest.name)}의 ${ERAS[eraOf(guest.growth)].name} 문명이 있어요. 내 문명이 맞으면 옮겨 주세요.</p><div class="row">${btn('pickciv', 'new', '새로 시작하기', 'btn alt')}${btn('pickciv', 'here', '옮기기')}</div>`);
+  }
+  const LOGIN_NOTE = {
+    'auth/invalid-credential': '아이디나 비밀번호가 맞지 않아요. 잊었으면 선생님께 물어봐요.', 'auth/too-many-requests': '여러 번 틀려서 잠깐 쉬어야 해요. 조금 뒤에 다시 해 봐요.', 'auth/user-disabled': '지금은 쓸 수 없는 아이디예요. 선생님께 물어봐요.',
+  };
+  LOGIN_NOTE['auth/wrong-password'] = LOGIN_NOTE['auth/user-not-found'] = LOGIN_NOTE['auth/invalid-email'] = LOGIN_NOTE['auth/invalid-credential'];
+  addEventListener('submit', async e => {
+    if (e.target.id !== 'login') return;
+    e.preventDefault(); const b = e.target.querySelector('button'), note = $('login-note'); if (b.disabled) return;
+    b.disabled = true; note.textContent = '들어가는 중이에요.';
+    try {
+      const r = await online.login($('login-id').value, $('login-pw').value); play('era');
+      if (r.is === 'choose') online.on(r); else bringGuest();
+    } catch (err) { if (online.id) return start(); note.textContent = LOGIN_NOTE[err.code] || '지금은 연결할 수 없어요. 인터넷을 확인하고 다시 해 봐요.'; b.disabled = false; }
+  });
+  const saveNote = () => (online.problem === 'login' ? '로그인이 풀렸어요. 로그아웃한 뒤 다시 들어와 주세요. 기록은 이 기기에 남아 있어요.' : online.problem ? '인터넷이 연결되면 저장할게요. 기록은 이 기기에 남아 있어요.' : online.waiting ? '조금 뒤에 저장돼요.' : '모두 저장했어요.');
 
   // ── 건설 ──
   const newFolk = id => (id === 'hut' ? `주민 ${HUT_PEOPLE}명이 이사 와요.` : !CREW[id] ? '' : crewOf(s.town, eraOf(s.growth)).rest.has(s.town.at(-1)) ? '주민이 모자라 잠시 쉬어요. 오두막을 지어 보세요.' : `${jobOf(id).name} ${CREW[id]}명이 나와요.`);
@@ -520,6 +570,13 @@
     choose(i) { const r = cup.rounds[cup.round]; cup.picked = +i; cup.strategy += choicePoints(s, EVENTS[r.e].c[+i]); play('tap'); showCup(); },
     nextround() { cup.picked = null; if (cup.round < 2) cup.round++; else { finishCup(s, cup); save(); play(cup.rank < 3 ? 'win' : 'learn'); } showCup(); $('scene').scrollTop = 0; },
     leavecup() { cup = null; stage.on = true; $('scene').hidden = true; render(); },
+    login() { closeModal(); s = null; tab = null; quiz = null; stage.view = introView(); render(); intro('login'); }, backtitle: () => start(),
+    pickciv(id) { const done = choice; choice = null; closeModal(); done(id); },
+    async logout(force) {
+      closeModal(); toast('기록을 저장하고 나가는 중이에요.');
+      if (!await online.logout(force === 'force')) return modal(`<h2>아직 저장하지 못했어요</h2><p class="mid">지금 나가면 이 기기에서 다시 로그인할 때까지 마지막 기록이 올라가지 않아요.</p><div class="row">${btn('logout', 'force', '그래도 나가기', 'btn alt')}${btn('ok', '', '계속 하기')}</div>`);
+      s = null; tab = null; start(); toast('로그아웃했어요.');
+    },
     quiz() { quiz = { n: 0, picks: {}, tribe: 'hanul' }; intro(); },
     answer(i) {
       play('tap'); const t = QUIZ[quiz.n].a[+i][1]; quiz.picks[t] = (quiz.picks[t] || 0) + 1; quiz.last = t; quiz.n++;
@@ -547,22 +604,26 @@
     async export() { const c = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(s)))); $('set-code').value = c; try { await navigator.clipboard.writeText(c); toast('기록 코드를 복사했어요.'); } catch { $('set-code').select(); toast('위 칸의 코드를 직접 복사해 주세요.'); } },
     import() { let o = null; try { o = cleanState(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob($('set-code').value.trim()), c => c.charCodeAt(0))))); } catch { /* 아래에서 안내 */ } if (!o) return toast('코드를 읽을 수 없어요. 끝까지 복사했는지 확인해 주세요.'); enter(o); toast('기록을 불러왔어요.'); },
     askreset() { modal(`<h2>정말 처음부터 할까요?</h2><p class="mid">${s.trial ? '체험 도시를' : '지금 도시와 공부 기록을'} 모두 지워요. 되돌릴 수 없어요.</p><div class="row">${btn('reset', '', '모두 지우기', 'btn alt')}${btn('ok', '', '그대로 두기')}</div>`); },
-    reset() { store.del(s.trial ? TRIAL_KEY : KEY); s = null; tab = null; closeModal(); start(); },
+    reset() { if (s.trial) store.del(TRIAL_KEY); else online.clear(); s = null; tab = null; closeModal(); start(); },
   };
-  addEventListener('click', e => { const b = e.target.closest?.('[data-act]'); if (b && !b.disabled) ACT[b.dataset.act](b.dataset.id); else if (e.target === $('modal') && !battle && !duel) closeModal(); });
+  addEventListener('click', e => { const b = e.target.closest?.('[data-act]'); if (b && !b.disabled) ACT[b.dataset.act](b.dataset.id); else if (e.target === $('modal') && !battle && !duel && !choice) closeModal(); });
   $('say').addEventListener('click', () => { speech = null; $('say').hidden = true; });
   addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    if (!$('modal').hidden) { if (!battle && !duel) closeModal(); } else if (!$('scene').hidden) return; else if (placing) ACT.cancelplace(); else if (tab) ACT.close(); else if (s && where !== 'me') look('me');
+    if (!$('modal').hidden) { if (!battle && !duel && !choice) closeModal(); } else if (!$('scene').hidden) return; else if (placing) ACT.cancelplace(); else if (tab) ACT.close(); else if (s && where !== 'me') look('me');
   });
 
   // 페이지가 새 버전으로 바뀌어도 보던 화면으로 돌아옵니다.
+  let booting = true, late = null;
   async function boot(d) {
     stage.view = null;
-    const old = d?.trial ? store.get(TRIAL_KEY) : store.get(KEY), land = byId(TRIBES, old?.tribe) ? old.tribe : 'hanul';
+    // 다른 기기에서 하던 기록을 먼저 받습니다. 인터넷이 느리면 기다리지 않고 이 기기의 기록으로 엽니다.
+    await Promise.race([online.check(), new Promise(r => setTimeout(r, 5000))]);
+    const old = d?.trial ? store.get(TRIAL_KEY) : store.get(online.key()), land = byId(TRIBES, old?.tribe) ? old.tribe : 'hanul';
     await loadImages(cityArt(land, old ? army(cleanState(old) || newState(land, '')).stage : 2), (n, all) => { $('load-bar').style.width = n / all * 100 + '%'; $('load-text').textContent = `대륙을 불러오고 있어요 ${n}/${all}`; });
     const trial = d?.trial && cleanState(store.get(TRIAL_KEY));
     if (trial) enter(trial); else start();
+    booting = false; if (late) online.on(late);
     if (!s || !d) return;
     if (d.battle && foeOf(d.battle.friend)) { battle = d.battle; stage.on = false; showBattle(); if (battle.result) endBattle(); }
     else if (d.duel) miniStar(d.duel);
