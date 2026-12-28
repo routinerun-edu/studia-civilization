@@ -346,3 +346,29 @@ h3{font-size:20px;margin-top:6px}
 .odds th { font-size: .85em; }
 .odds th:first-child, .odds td:first-child { text-align: left; }
 .odds .now td { background: var(--gold); font-weight: 700; }
+
+/* 결전 판 위의 짧은 규칙 */
+.mlegend { display: flex; justify-content: center; gap: 6px; padding: 0 8px 4px; }
+.mlegend span { display: flex; align-items: center; gap: 4px; background: #ffffffe6; color: var(--navy); border-radius: 12px; padding: 3px 9px 3px 5px; font-size: 13px; font-weight: 700; line-height: 1.25; }
+.mlegend img { width: 24px; height: 24px; object-fit: contain; }
+@media (max-width: 700px) { .mlegend span { font-size: 12px; white-space: nowrap; padding: 2px 8px 2px 4px; } .mlegend img { width: 20px; height: 20px; } }
+/* 휴대폰을 눕혔을 때: 판은 왼쪽, 단추는 오른쪽 */
+@media (max-height: 520px) and (orientation: landscape) {
+  #scene.star-scene:not([hidden]) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 318px; }
+  .mlegend { display: none; }
+  .mtop { grid-column: 1 / 3; padding: 4px 8px; }
+  .mtop .btn { min-height: 44px; padding: 4px 12px; font-size: 16px; }
+  .mphase { min-height: 44px; padding-block: 3px; }
+  .mpanel { grid-column: 2; min-height: 0; width: auto; max-width: none; border-radius: 18px 0 0 0; padding: 8px; overflow: auto; }
+  .munits { grid-template-columns: 1fr; gap: 5px; }
+  .munit { min-height: 44px; padding-block: 1px; grid-template-columns: 42px 1fr auto; }
+  .munit i { width: 42px; height: 42px; }
+  .mpanel { align-content: start; gap: 6px; }
+  .mtip { font-size: 14px; line-height: 1.3; }
+  .mrow { flex-wrap: wrap; gap: 6px; }
+  .mcards { flex: 0 0 100%; gap: 5px; }
+  .mcard { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 0; padding: 3px 2px; }
+  .mcard img { width: 28px; height: 28px; }
+  .mcard b { font-size: 13px; white-space: nowrap; }
+  .mstart { flex: 1; min-height: 46px; padding: 6px; }
+}

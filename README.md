@@ -12,7 +12,7 @@
 | `people.js` | 마을 사람 규칙. 주민 수, 일하는 건물, 연구로 자라는 단계. 표는 `data.js`의 `JOBS`, `CREW` |
 | `record.js` | 공부 일정, 하루·주간·월간 기록, 다음 목표 |
 | `fight.js` | 친구 대전 장면의 동작 |
-| `star.js` | 미니 별빛 결전 규칙과 가이드(`guidePlans`, `adviseStar`). 땅, 점수, 바퀴 수는 `MINI`, 정하는 시간은 `PLAN_TIME`(첫 바퀴 90초, 그다음 60초), 선생님이 봐주는 정도는 `TEACHER_DIZZY`(클수록 쉬움) |
+| `star.js` | 미니 별빛 결전 규칙과 가이드(`guidePlans`, `adviseStar`). 땅, 점수, 턴 수는 `MINI`, 정하는 시간은 `PLAN_TIME`(첫 턴 90초, 그다음 60초), 선생님이 봐주는 정도는 `TEACHER_DIZZY`(클수록 쉬움) |
 | `mini.js` | 미니 별빛 결전 화면. 주사위, 정하기, 스타트, 차례로 보여 주기 |
 | `world.js` | 대륙 지도 그리기 |
 | `kit.js` | 이어 붙이는 성벽 |
