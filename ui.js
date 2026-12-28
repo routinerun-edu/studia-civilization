@@ -159,7 +159,7 @@
   function renderBanner() {
     const b = $('banner'); b.hidden = false; b.className = where === 'world' || placing ? 'wide' : '';
     if (placing) b.innerHTML = `<p>${houseName(placing.id)}: 노란 터를 눌러 주세요</p>${btn('autoplace', '', '알아서 놓기')}${btn('cancelplace', '', '취소', 'btn alt')}`;
-    else if (where === 'teacher' && !tab) { const k = teacherBlock(s); b.innerHTML = `<p>${TEACHER_ISLE}<small>선생님 건물 ${BUILDINGS.length}가지 중 ${BUILDINGS.filter(x => countOf(s, x.id)).length}가지를 내 도시에 지었어요</small></p>${btn('fight', 'teacher', k ? '미니 결전 잠김' : '미니 별빛 결전', 'btn', !!k)}${btn('home', '', '내 도시로 가기', 'btn alt')}${k ? `<small style="flex-basis:100%">${k}</small>` : ''}`; }
+    else if (where === 'teacher' && !tab) { const k = teacherBlock(s); b.innerHTML = `<p>${TEACHER_ISLE}<small>선생님 건물 ${BUILDINGS.length}가지 중 ${BUILDINGS.filter(x => countOf(s, x.id)).length}가지를 내 도시에 지었어요</small></p>${btn('fight', 'teacher', k ? '오늘의 결전 잠김' : byId(BATTLES, battleToday(s)).name, 'btn', !!k)}${btn('home', '', '내 도시로 가기', 'btn alt')}${k ? `<small style="flex-basis:100%">${k}</small>` : ''}`; }
     else if (where !== 'me' && where !== 'world' && !tab) {
       const f = byId(PEOPLE, where), h = helpBlock(s, f.id);
       b.innerHTML = `<p>${f.name}의 도시<small>${byId(TRIBES, f.tribe).name}, ${ERAS[f.era].name}</small></p>${btn('help', f.id, h ? '도움 보내기' : '도움 10P 보내기', 'btn', !!h)}${btn('fight', f.id, '대전하기', 'btn', !canFight(s))}${btn('home', '', '내 도시로 가기', 'btn alt')}<small style="flex-basis:100%">${h || '도움을 보내도 내 포인트는 줄지 않아요'}${canFight(s) ? '' : `. 대전은 고대 문명까지 ${ERAS[1].at - s.growth}P 남았어요`}</small>`;
@@ -250,9 +250,10 @@
           `<div class="tree">${[0, 1].map(r => [0, 1, 2].map(a => { const t = TECHS.filter(t => t.era === i && t.area === a)[r], st = techStatus(s, t); return `<button type="button" class="${st} ${path.has(t.id) ? 'path' : ''}" data-act="techinfo" data-id="${t.id}">${art('tech/' + t.id)}<b>${nameOf('tech/' + t.id)}</b><small>${{ done: '연구 완료', open: t.cost + 'P 연구하기', short: `${t.cost - s.points}P 부족`, locked: `잠김, ${t.cost}P` }[st]}</small></button>`; }).join('')).join('')}</div>`).join('')];
     },
     duel() {
-      const a = army(s), k = teacherBlock(s);
+      const a = army(s), k = teacherBlock(s), now = byId(BATTLES, battleToday(s));
       return ['대전', '져도 건물과 포인트는 그대로예요', `<div class="rival"><img src="assets/guard/${ERAS[a.stage].guard}.webp" alt=""><div><b>우리 ${nameOf('guard/' + ERAS[a.stage].guard)}</b><span class="small">체력 ${a.hp}, 공격 ${a.atk}, 방어 ${a.def}, 특수 ${a.special}</span></div>${btn('train', '', '키우기', 'btn alt')}</div>
-        <div class="rival star">${art('buddy/teacher')}<div><b>선생님과 미니 별빛 결전</b><span class="small">${k || (s.teacher[today(s)] ? '오늘 도장을 받았어요. 연습은 더 할 수 있어요' : '15분쯤 걸려요. 오늘의 도전이 열렸어요!')}</span></div>${btn('fight', 'teacher', '도전', 'btn', !!k)}</div>
+        <div class="rival star">${art('buddy/teacher')}<div><b>오늘의 결전: ${now.name}</b><span class="small">${now.text}.<br>${k || (s.teacher[today(s)] ? '오늘 기록을 남겼어요. 이제부터는 연습이에요' : '15분쯤 걸려요. 오늘의 도전이 열렸어요!')}</span></div>${btn('fight', 'teacher', s.teacher[today(s)] ? '연습' : '도전', 'btn', !!k)}</div>
+        <h3>연습하고 싶은 결전 고르기</h3><p class="small">결전은 요일마다 바뀌어요. 연습은 도장과 기록에 남지 않아요.</p><div class="battles">${BATTLES.map(m => `<button type="button" data-act="practice" data-id="${m.id}" ${k ? 'disabled' : ''}>${art(m.art)}<span><b>${m.name}</b><small>${[...WEEK].filter((_, i) => BATTLE_WEEK[i] === m.id).join(', ')}요일</small></span></button>`).join('')}</div>
         <p class="small">선생님을 이긴 날 ${Object.values(s.teacher).filter(v => v === 'win').length}일, 친구 대전 ${s.record.win}승 ${s.record.draw}무 ${s.record.lose}패</p>
         <p class="small">대전에는 수비대와 함께 ${eraOf(s.growth) < 1 ? '고대부터 돌격대, 중세부터 궁수대가' : eraOf(s.growth) < 2 ? '돌격대가 나가요. 중세부터는 궁수대도' : '돌격대와 궁수대가'} 나가요.</p>
         <h3>친구 문명</h3><p class="small">친구들도 날마다 자라면서 조금씩 강해져요.</p>${canFight(s) ? '' : `<div class="note">고대 문명까지 <b>${ERAS[1].at - s.growth}P</b> 모으면 열려요.</div>`}${friendsOf(s).map(f => [f, foeStats(s, f.id)]).map(([f, e]) => `<div class="rival">${art('guard/' + ERAS[f.era].guard)}<div><b>${f.name}</b><span class="small">${ERAS[f.era].name}, 체력 ${e.hp}, 공격 ${e.atk}, 방어 ${e.def}</span></div>${btn('fight', f.id, '대전', 'btn', !canFight(s))}</div>`).join('')}`];
@@ -408,11 +409,14 @@
   }
   function leaveMini() { duel?.close(); duel = null; stage.on = true; $('modal').hidden = $('scene').hidden = true; render(); }
   function endMini(r, b) {
-    const first = !s.teacher[today(s)]; if (first) s.teacher[today(s)] = r; s.lost = r === 'lose' ? s.lost + 1 : 0; save(); play(r === 'win' ? 'win' : 'learn');
+    const first = !b.practice && !s.teacher[today(s)]; if (first) s.teacher[today(s)] = r; s.lost = r === 'lose' ? s.lost + 1 : 0; save(); play(r === 'win' ? 'win' : 'learn');
+    const table = b.mode === 'guard' ? `<table class="result"><tr><td>남은 성문</td><td>물리친 먹구름</td></tr><tr><td><b>${b.gate}/${b.gateMax}</b></td><td><b>${b.kills}</b></td></tr></table>`
+      : b.mode === 'boss' ? `<table class="result"><tr><td>대장의 남은 힘</td><td>걸린 턴</td></tr><tr><td><b>${b.U.find(u => u.role === 'boss').hp}</b></td><td><b>${b.round}</b></td></tr></table>`
+      : b.mode === 'carry' ? `<table class="result"><tr><th></th><td>옮긴 보물</td><td>이긴 겨루기</td></tr>${b.P.map((p, i) => `<tr><th>${i ? '선생님' : esc(s.name)}</th><td><b>${p.haul}</b></td><td>${p.win}</td></tr>`).join('')}</table>` : '';
     const row = (n, p) => `<tr><th>${n}</th><td>${p.land}</td><td>${p.win}</td><td><b>${p.land + p.win}</b></td></tr>`, day = addDay(emptySum(), s, today(s));
-    modal(`${heroArt(r === 'lose' ? 'buddy/' + s.tribe : 'gear/medal')}<h2>${{ win: '결전에서 이겼어요!', draw: '팽팽한 무승부!', lose: '끝까지 잘 싸웠어요!' }[r]}</h2><table class="result"><tr><th></th><td>땅</td><td>전투</td><td>합계</td></tr>${row(esc(s.name), b.P[0])}${row('선생님', b.P[1])}</table>
+    modal(`${heroArt(r === 'lose' ? 'buddy/' + s.tribe : 'gear/medal')}<h2>${{ win: { guard: '마을을 지켜 냈어요!', boss: '대장 먹구름을 물리쳤어요!' }[b.mode] || '결전에서 이겼어요!', draw: '팽팽한 무승부!', lose: '끝까지 잘 싸웠어요!' }[r]}</h2>${table || `<table class="result"><tr><th></th><td>땅</td><td>전투</td><td>합계</td></tr>${row(esc(s.name), b.P[0])}${row('선생님', b.P[1])}</table>`}
       <div class="note"><b>결전 보상:</b> ${!first ? '연습이라 도장은 그대로예요.' : r === 'win' ? '별 도장 1개를 받았어요!' : '도전한 날로 기록했어요. 이기면 별 도장을 받아요.'} 지금까지 별 도장 ${Object.values(s.teacher).filter(v => v === 'win').length}개</div>${s.lost > 1 ? `<div class="mguide note">${art('buddy/teacher')}<div><b>가이드가 있어요.</b> 다음 판에는 어디로 가면 좋은지 알려 줄게요. 시작할 때 같이할지 고를 수 있어요.</div></div>` : ''}
-      <h3>오늘 우리 문명</h3><div class="daycard"><b>${dayName(today(s))}</b><em>+${day.p}P</em>${learnt(day)}${grown(day)}</div>${goalsHtml('다음 목표')}<div class="row">${btn('fight', 'teacher', '한 번 더 연습', 'btn alt')}${btn('leave', '', '돌아가기')}</div>`);
+      <h3>오늘 우리 문명</h3><div class="daycard"><b>${dayName(today(s))}</b><em>+${day.p}P</em>${learnt(day)}${grown(day)}</div>${goalsHtml('다음 목표')}<div class="row">${btn('practice', b.mode, '한 번 더 연습', 'btn alt')}${btn('leave', '', '돌아가기')}</div>`);
   }
   function endBattle() {
     const r = battle.result, f = foeOf(battle.friend);
@@ -503,7 +507,8 @@
     goal(id) { s.goal = id || null; save(); closeModal(); render(); if (id) toast(`${nameOf('tech/' + id)}까지 가는 길을 표시했어요.`); },
     afterfight(id) { s.goal = id; save(); ACT.leave(); tab = 'tech'; render(); techInfo(id); },
     help(id) { if (!sendHelp(s, id)) return; const n = helpTotal(s); play('coin'); save(); render(); toast(n === HELP_GOAL ? '우리 도시에 지식등대가 켜졌어요!' : `도움을 보냈어요. 이번 달 ${n}/${HELP_GOAL}P 모으면 지식등대가 켜져요.`); speak('고마워! 네 덕분에 우리 도시가 힘이 나.', stage.view.actors.find(a => a.role === 'buddy'), foeOf(id).name); },
-    fight(id) { if (id === 'teacher' ? teacherBlock(s) : !canFight(s)) return; closeModal(); if (id === 'teacher') { if (duel) duel.close(); return miniStar(newStar(s)); } if (tab === 'study') tab = null; battle = newBattle(s, id); stage.on = false; $('toast').classList.remove('on'); showBattle(); $('scene').querySelector('.cmds button').focus({ preventScroll: true }); },
+    practice(mode) { if (teacherBlock(s)) return; closeModal(); if (duel) duel.close(); miniStar({ ...newStar(s, mode), practice: true }); },
+    fight(id) { if (id === 'teacher' ? teacherBlock(s) : !canFight(s)) return; closeModal(); if (id === 'teacher') { if (duel) duel.close(); return miniStar(newStar(s, battleToday(s))); } if (tab === 'study') tab = null; battle = newBattle(s, id); stage.on = false; $('toast').classList.remove('on'); showBattle(); $('scene').querySelector('.cmds button').focus({ preventScroll: true }); },
     cmd(id) {
       const ev = playTurn(battle, id); if (!ev) return;
       const ms = showBattle(ev);
