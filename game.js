@@ -1,5 +1,5 @@
 // 게임 규칙과 저장. 화면을 다루는 코드는 여기에 없습니다.
-// 나중에 Firebase를 붙일 때는 아래 store만 바꾸면 됩니다.
+// 기기에 저장하는 일은 아래 store가, 서버에 올리는 일은 online.js가 합니다.
 const byId = (list, id) => list.find(x => x.id === id);
 const nameOf = key => ASSETS[key][0];
 // 건물의 이름과 그림. 전용 그림이 없는 건물은 다른 그림을 빌려 씁니다.
