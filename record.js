@@ -56,16 +56,17 @@ function cleanRecords(s, o) {
 
 // ── 공부 일정 ── 과목마다 요일 번호(월 0 ~ 일 6). 아무것도 고르지 않았으면 null입니다.
 const STUDIES = MISSIONS.filter(m => m.kind === 'study');
+const SUBJECTS = STUDIES.filter(m => m.by === 'me'); // 학생이 고르는 과목
 function makePlan(o) {
   const p = {};
-  for (const m of STUDIES) { const d = [0, 1, 2, 3, 4, 5, 6].filter(i => Array.isArray(o[m.id]) && o[m.id].includes(i)); if (d.length) p[m.id] = d; }
+  for (const m of SUBJECTS) { const d = [0, 1, 2, 3, 4, 5, 6].filter(i => Array.isArray(o[m.id]) && o[m.id].includes(i)); if (d.length) p[m.id] = d; }
   return Object.keys(p).length ? p : null;
 }
-const FULL_PLAN = () => Object.fromEntries(STUDIES.map(m => [m.id, [0, 1, 2, 3, 4]]));
+const FULL_PLAN = () => Object.fromEntries(SUBJECTS.map(m => [m.id, [0, 1, 2, 3, 4]]));
 const planCount = p => Object.values(p || {}).reduce((a, d) => a + d.length, 0);
 // 공부하는 날 하루에 모이는 점수의 평균(출석 포함). 일정이 없으면 하루 3과목으로 봅니다.
 function dayPace(s) {
-  if (!s.plan) return 90;
+  if (!s.plan) return 100;
   const days = new Set(Object.values(s.plan).flat()).size;
   return Math.round(STUDIES.reduce((a, m) => a + (s.plan[m.id]?.length || 0) * m.p, 0) / days) + 10;
 }
@@ -92,12 +93,17 @@ function lastDayNews(s) {
   return k ? { day: k, ...addDay(emptySum(), s, k) } : null;
 }
 
+// 마음 온도. { t: 0~100, why } 로 날마다 하나씩, 석 달 동안 보관합니다. 선생님과 학부모 화면에서 쓰고 친구에게는 보이지 않습니다.
+const moodName = t => MOODS.filter(m => t >= m[0]).at(-1)[1];
+function setMood(s, t, why) { s.moods[today(s)] = { t, why: why || null }; const old = dateKey(addDays(todayDate(s), -92)); for (const k of Object.keys(s.moods)) if (k < old) delete s.moods[k]; }
+
 // 관리자 페이지로 보낼 한 학생의 기록
 function reportOf(s) {
   return {
     v: 1, name: s.name, tribe: s.tribe, day: today(s), start: s.start, era: ERAS[eraOf(s.growth)].name, growth: s.growth, points: s.points, plan: s.plan,
     days: Object.fromEntries(dayKeys(s).map(k => [k, addDay(emptySum(), s, k)])),
     weeks: Object.fromEntries(sumKeys(s, 'weeks').map(k => [k, sumOf(s, 'weeks', k)])),
+    moods: s.moods, tasks: s.tasks.map(t => ({ ...t, done: s.did.includes(t.id) })),
     months: Object.fromEntries(sumKeys(s, 'months').map(k => [k, sumOf(s, 'months', k)])),
   };
 }

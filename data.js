@@ -14,22 +14,27 @@ const ERAS = [
 
 const START_POINTS = 120; // [기획서]
 const WEEK_GOAL = 30;     // [기획서] 주간 공부 목표
-const CUP_NEED = 23;      // [기획서] 주간 대회 참가 기준
+const CUP_NEED = 15;      // 주간 대회 참가 기준의 최댓값. 이번 주에 할 공부의 절반을 하면 됩니다(cupNeed). 기획서는 23개
 const MAX_TURN = 10;      // [기획서]
 
 // [기획서] 미션 보상. study 항목만 주간 공부 달성률에 들어갑니다.
+// by: 'me'는 학생이 일정에서 고르는 과목, 'teacher'는 선생님이 내 줄 때만 나오는 공부입니다. 독서는 언제든 더 할 수 있습니다.
 const MISSIONS = [
   { id: 'attend', name: '출석하기', p: 10, kind: 'attend', art: 'decor/flag' },
-  { id: 'math', name: '수학', p: 30, kind: 'study', art: 'tech/gear' },
-  { id: 'english', name: '영어', p: 30, kind: 'study', art: 'tech/worldlib' },
-  { id: 'korean', name: '국어', p: 30, kind: 'study', art: 'tech/writing' },
-  { id: 'ebs', name: 'EBS 및 탐구', p: 30, kind: 'study', art: 'tech/compass' },
+  { id: 'math', name: '수학', p: 30, kind: 'study', by: 'me', art: 'tech/gear' },
+  { id: 'english', name: '영어', p: 30, kind: 'study', by: 'me', art: 'tech/worldlib' },
+  { id: 'korean', name: '국어', p: 30, kind: 'study', by: 'me', art: 'tech/writing' },
+  { id: 'ebs', name: 'EBS 및 탐구', p: 30, kind: 'study', by: 'teacher', art: 'tech/compass' },
   { id: 'reading', name: '독서', p: 20, kind: 'study', art: 'building/library' },
-  { id: 'review', name: '숙제·오답 복습', p: 20, kind: 'study', art: 'tech/paper' },
+  { id: 'review', name: '숙제·오답 복습', p: 20, kind: 'study', by: 'teacher', art: 'tech/paper' },
   { id: 'wake', name: '스스로 일어나기', p: 10, kind: 'habit', art: 'tech/signal' },
   { id: 'desk', name: '책상 정리', p: 10, kind: 'habit', art: 'tech/gather' },
   { id: 'pack', name: '내일 준비물 챙기기', p: 10, kind: 'habit', art: 'tech/rescue' },
 ];
+
+// 마음 온도. 높고 낮음에 좋고 나쁨이 없도록 날씨처럼 부르고, 점수나 보상과 연결하지 않습니다.
+const MOODS = [[0, '꽁꽁 얼었어요'], [20, '서늘해요'], [40, '포근해요'], [60, '따뜻해요'], [80, '뜨거워요']];
+const MOOD_WHY = [['study', '공부'], ['friend', '친구'], ['family', '가족'], ['body', '몸 상태'], ['play', '놀이'], ['etc', '다른 일']];
 
 // 선생님 섬의 이름과 소개. 여기만 고치면 화면 전체가 바뀝니다.
 const TEACHER_ISLE = '아스테리아';
