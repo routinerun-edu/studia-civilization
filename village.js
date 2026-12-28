@@ -68,6 +68,8 @@ function motion(c, name, i, x, y, unit, left) {
   c.drawImage(im, 512 * (i % 2), 512 * (i >> 1), 512, 512, -s / 2, -s * foot / 512, s, s);
   c.restore();
 }
+// 계속 움직이는 건물과 배. 그림이 아직 없거나 움직임을 줄인 화면이면 false를 돌려줍니다.
+function alive(c, name, x, y, unit, t, still, left) { if (still || !ready([MOTION[name][0]])) return false; motion(c, name, frameAt(name, t)[0], x, y, unit, left); return true; }
 // 조수와 선생님. 걸을 때는 걷기, 멈추면 정면으로 서고, a.act가 있으면 인사(hi)나 기뻐하기(joy)를 한 번 합니다.
 const ACTS = { hi: [[0, 120], [1, 750]], joy: [[0, 120], [1, 350], [2, 290], [3, 370]] };
 function buddyFrame(a, now, still) {

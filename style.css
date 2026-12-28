@@ -301,6 +301,7 @@ h3{font-size:20px;margin-top:6px}
 .task small{display:block;font-size:14px;font-weight:500;color:var(--soft)}
 .thermo{width:22px;height:50px;margin:0 14px;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 3px #c9d6df;position:relative;flex:none;overflow:hidden}.thermo b{position:absolute;inset:auto 5px 5px;height:calc(8px + (100% - 18px) * var(--t) / 100);border-radius:8px;background:var(--h)}
 .mood-now{display:flex;gap:18px;align-items:center;justify-content:center;margin:12px 0}.mood-now .thermo{width:44px;height:150px;border-radius:24px}.mood-now .thermo b{inset:auto 9px 9px;border-radius:14px;height:calc(18px + (100% - 36px) * var(--t) / 100)}
+.moodface{width:50px;height:50px;object-fit:contain;flex:none}.mood-now .moodface{width:150px;height:150px}
 .mood-now output{display:block;font:400 54px/1 var(--title)}.mood-now output small{font-size:26px}.mood-now div b{font:400 20px var(--title)}.mood-now div{min-width:130px}
 .mood-range{width:100%;height:44px;accent-color:var(--navy)}.whys{display:flex;flex-wrap:wrap;gap:8px}.whys button{background:var(--tint);border-radius:14px;padding:10px 16px;min-height:44px;font-weight:700}.whys button[aria-pressed=true]{background:var(--gold);color:#4b3200}h3 small{font-size:14px;color:var(--soft)}
 .mnews{display:grid;gap:6px;justify-items:center}.mnews p{margin:0;font-size:16px;line-height:1.35;border-left:6px solid var(--c,transparent);padding-left:10px}
