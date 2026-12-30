@@ -400,3 +400,39 @@ h3{font-size:20px;margin-top:6px}
 .level { display: grid; grid-template-columns: 1fr repeat(3, 64px); gap: 6px; align-items: center; margin-bottom: 8px; }
 .level button { min-height: 44px; border-radius: 14px; background: var(--tint); font: 400 16px/1.15 var(--title); }
 .level [aria-pressed=true] { background: var(--navy); color: #fff; }
+
+/* 여는 이야기 */
+#tale { position: fixed; inset: 0; z-index: 5; overflow: hidden; cursor: pointer; --u: min(100vw / 480, (100dvh - 285px) / 480); }
+#tale .cut { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .5s, visibility .5s; }
+#tale .cut.on { opacity: 1; visibility: visible; }
+#tale .tale-art { position: absolute; left: 50%; bottom: 215px; width: calc(var(--u) * 480); height: calc(var(--u) * 480); transform: translateX(-50%); }
+#tale .tale-art > * { position: absolute; max-width: none; }
+#tale .cut1 { background: linear-gradient(#16224f, #3b4f97 60%); }
+#tale .cut2 { background: linear-gradient(#3c3557, #6d6590 60%); }
+#tale .cut3 { background: linear-gradient(#31407f, #8c74b5 45%, #f0ae93 62%); }
+#tale .cut4 { background: linear-gradient(#ffd98f, #ffeec4 55%); }
+#tale .ground { background: #2f88b8; }
+#tale .cut2 .ground { background: #64805f; }
+#tale .cut4 .ground { background: #7fcc50; }
+#tale .tale-isle { border-radius: 50%; background: #8dd45a; border-bottom: calc(var(--u) * 16) solid #e2c78d; }
+#tale .glow { border-radius: 50%; background: radial-gradient(#fff7c4, #ffe27a88 35%, #ffe27a00 70%); animation: tale-glow 3s ease-in-out infinite alternate; }
+#tale .tale-star { color: #ffe99a; line-height: 1; }
+#tale .ask { color: #d9d0f5; opacity: .8; font-family: var(--title); font-weight: 400; line-height: 1; }
+#tale .dim { filter: saturate(.35) brightness(.8); }
+#tale .fog { border-radius: 50%; background: #fff; filter: blur(24px); opacity: .4; }
+#tale .bob { animation: tale-bob 2.6s ease-in-out infinite alternate; }
+@keyframes tale-bob { to { transform: translateY(-4%); } }
+@keyframes tale-glow { from { opacity: .65; } }
+#tale > .btn { position: absolute; left: 12px; top: calc(12px + env(safe-area-inset-top)); }
+.tale-card { position: absolute; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(640px, calc(100% - 24px)); min-height: 158px; background: #fff; border-radius: 26px; padding: 18px 20px; display: grid; gap: 12px; align-content: space-between; box-shadow: 0 7px 0 #10263f44; }
+.tale-card p { font: 400 clamp(19px, 5.4vw, 25px)/1.45 var(--title); text-align: center; }
+.tale-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+@media (max-height: 500px) and (min-aspect-ratio: 4/3) {
+  #tale { --u: (100dvh - 30px) / 480; }
+  #tale .tale-art { left: 27%; bottom: 10px; }
+  .tale-card p { font-size: 18px; }
+  .tale-card { left: auto; right: 16px; transform: none; width: 46%; bottom: 50%; translate: 0 50%; }
+}
+.dots { display: flex; gap: 8px; }
+.dots i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); }
+.dots i.on { background: var(--coral); }
