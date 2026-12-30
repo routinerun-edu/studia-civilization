@@ -168,6 +168,8 @@ h3{font-size:20px;margin-top:6px}
 .field{display:grid;gap:4px}
 .field input,textarea{border:2px solid var(--line);border-radius:14px;padding:10px 14px;font-size:17px;width:100%;background:#fff}
 #login{display:grid;gap:12px}
+#login .showpw{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+#login .showpw input{width:22px;height:22px;accent-color:#17705f}
 #login-note{color:#a33c12;font-weight:700}
 #login-note:empty{display:none}
 .pickciv{display:flex;align-items:center;gap:12px;background:var(--tint);border-radius:18px;padding:10px 14px;text-align:left}
