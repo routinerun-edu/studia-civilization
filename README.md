@@ -46,7 +46,7 @@
 - `assets/home, land, monument, gear`와 `assets/building`의 수비대 건물: 받은 시트를 512×512 한 칸씩 자른 그림입니다. 처음 필요할 때 불러옵니다.
 - `assets/sheet/번호.webp`: 1024×1024에 네 칸이 든 움직이는 그림. 시간표와 크기는 `assets.js`의 `MOTION`, 그리기는 `village.js`의 `frameAt`과 `motion`입니다.
 - 돌격대와 궁수대(28~33, 46~49번)는 대전과 훈련장에 나옵니다. 농부, 연구원, 기술자의 새 모습은 50~55번, 공격과 방어 장비는 `gear/atk2~5`, `gear/def2~5`입니다. 수비대 본부와 별 훈장은 아직 쓰지 않습니다.
-- 조수와 선생님 동작(34~45번): `MOTION`의 `go-종족`(걷기), `hi-종족`(서기, 인사, 뛰기, 착지). 재생은 `village.js`의 `buddyFrame`, `act`이고, 공부·건설·연구를 마치면 `ui.js`의 `cheer`가 한 번 기뻐하게 합니다.
+- 조수 동작(34~43번)과 번개 토끼 선생님 동작(81, 82번. 2026-12-30에 거북이 44, 45번을 대신함): `MOTION`의 `go-종족`(걷기), `hi-종족`(서기, 인사, 뛰기, 착지). 재생은 `village.js`의 `buddyFrame`, `act`이고, 공부·건설·연구를 마치면 `ui.js`의 `cheer`가 한 번 기뻐하게 합니다.
 
 ## 기록과 관리자 페이지 준비
 - 학생이 고르는 과목은 국어, 영어, 수학입니다(`data.js`의 `by: 'me'`). EBS와 숙제(`by: 'teacher'`)는 `s.tasks`에 `{ id, kind: 'ebs' | 'review', text, day }`가 있는 날에만 나오고, 마친 것의 id는 `s.did`에 남습니다. 서버를 붙이면 `s.tasks`를 채웁니다.

@@ -3,7 +3,7 @@
 // 부대의 그림. 시대가 되면 나오고, 연구한 단계(looks)의 모습으로 싸웁니다.
 const squadOf = (looks, era, front) => [['bow', era > 1 && looks.bow], ['guard', front], ['rush', era > 0 && looks.rush]].filter(x => x[1]);
 // 그림 칸(512) 안에서 사람이 차지하는 높이와, 화면에서 보일 키의 비율
-const FIGURE = { rush1: [364, 1], rush2: [444, 1.32], rush3: [400, 1.04], rush4: [400, 1.04], rush5: [373, 1.02], bow1: [455, 1.06], bow2: [449, 1.06], bow3: [400, 1.02], bow4: [400, 1.02], bow5: [378, 1.02], 'hi-teacher': [380, 1.3] };
+const FIGURE = { rush1: [364, 1], rush2: [444, 1.32], rush3: [400, 1.04], rush4: [400, 1.04], rush5: [373, 1.02], bow1: [455, 1.06], bow2: [449, 1.06], bow3: [400, 1.02], bow4: [400, 1.02], bow5: [378, 1.02], 'hi-teacher': [400, 1.4] };
 const SPOT = { guard: [36, .3, 2], rush: [23, 0, 3], bow: [9, .5, 1] }; // 왼쪽에서 %, 키를 1로 본 높이, 앞뒤
 const CELLS = ['0 0', '100% 0', '0 100%', '100% 100%'];
 
