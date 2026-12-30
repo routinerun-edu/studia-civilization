@@ -373,7 +373,7 @@
       <h3>내 아이디</h3>${online.id ? `<p class="small"><b>${esc(online.id)}</b> ${saveNote()}</p>${btn('logout', '', '로그아웃', 'btn alt')}` : `<p class="small">선생님께 받은 아이디로 들어가면 다른 기기에서도 이어서 할 수 있어요.</p>${btn('login', '', '내 아이디로 들어가기', 'btn alt')}`}
       <h3>소리</h3><div id="sound-levels">${levelRow('music', '배경 음악')}${levelRow('effect', '효과음')}</div>
       <h3>미리 체험하기</h3><p class="small">원하는 시대의 예시 도시를 볼 수 있어요. 내 기록은 따로 안전하게 남아요.</p><div class="eras">${ERAS.map((e, i) => btn('trial', i, e.name.replace('시대', '').replace(' 문명', ''), 'btn alt')).join('')}</div>
-      <h3>공부와 마을</h3><div class="row">${btn('editplan', '', '공부 일정', 'btn alt')}${btn('records', '', '내 기록', 'btn alt')}${btn('people', '', '마을 사람들', 'btn alt')}</div>
+      <h3>공부와 마을</h3><div class="row">${btn('editplan', '', '공부 일정', 'btn alt')}${btn('records', '', '내 기록', 'btn alt')}${btn('people', '', '마을 사람들', 'btn alt')}${btn('retale', '', '이야기 다시 보기', 'btn alt')}</div>
       <h3>내 기록 옮기기</h3><p class="small">${online.id ? '문명을 따로 보관하고 싶을 때 코드를 복사해 두세요.' : '기록은 이 브라우저에만 저장돼요. 코드를 복사해 두면 다른 기기에서도 이어서 할 수 있어요.'}</p><textarea id="set-code" rows="2" aria-label="기록 코드" placeholder="다른 기기의 기록 코드를 붙여 넣어요"></textarea><div class="row">${btn('export', '', '코드 복사', 'btn alt')}${btn('import', '', '불러오기', 'btn alt')}</div>
       <div class="row">${btn('askreset', '', '처음부터 다시', 'btn alt')}${btn('ok', '', '닫기')}</div>`);
   }
@@ -434,6 +434,12 @@
     sc.innerHTML = `<div class="sbar"><h2>${TEACHER_ISLE} ${cup.real ? '주간 대회' : '연습 대회'}</h2>${soundBtn()}${cup.done ? '' : btn('leavecup', '', '나가기', 'btn alt')}</div><div class="cupcard"><div class="crowd">${TRIBES.map(t => art('buddy/' + t.id)).join('')}</div>${html}</div>`;
   }
 
+  // ── 여는 이야기 ── 아이디마다 한 번만 저절로 나오고, 설정에서 다시 볼 수 있습니다.
+  let cut = 0, afterTale = null;
+  const taleOpen = () => !$('tale').hidden;
+  function tale(done) { cut = 0; afterTale = done; $('game').inert = $('intro').inert = true; $('mute').hidden = false; showTale($('tale'), 0); }
+  function endTale() { const done = afterTale; afterTale = null; $('tale').hidden = true; $('game').inert = $('intro').inert = false; render(); done?.(); }
+
   // ── 처음 화면과 종족 질문 ──
   function intro(step) {
     $('intro').hidden = false; $('intro').className = quiz ? 'side' : ''; $('mute').hidden = false; setMusic();
@@ -445,10 +451,10 @@
       $('login-show').addEventListener('change', e => { $('login-pw').type = e.target.checked ? 'text' : 'password'; });
       return $('login-id').focus({ preventScroll: true });
     }
-    if (q.n < QUIZ.length) return card(`<p class="small">${q.n + 1} / ${QUIZ.length} 정답은 없어요. 마음 가는 대로 골라요</p>${bar(q.n / QUIZ.length * 100)}<h2>${QUIZ[q.n].q}</h2><div class="answers">${QUIZ[q.n].a.map((a, i) => btn('answer', i, a[0], '')).join('')}</div>`);
+    if (q.n < QUIZ.length) return card(`<p class="small">${q.n + 1} / ${QUIZ.length} 정답은 없어요. 마음 가는 대로 골라요</p>${q.n ? '' : '<p>이 별씨앗은 어떤 땅을 좋아할까요?</p>'}${bar(q.n / QUIZ.length * 100)}<h2>${QUIZ[q.n].q}</h2><div class="answers">${QUIZ[q.n].a.map((a, i) => btn('answer', i, a[0], '')).join('')}</div>`);
     const t = byId(TRIBES, q.tribe), name = $('intro-name')?.value ?? q.name ?? '';
     card(`<h2>${q.tribe === q.best ? `${t.name}이 잘 어울려요!` : t.name}</h2><div class="tribes">${[...TRIBES].sort((a, b) => (b.id === q.best) - (a.id === q.best)).map(x => `<button type="button" data-act="tribe" data-id="${x.id}" aria-pressed="${x.id === q.tribe}">${art('buddy/' + x.id)}${x.name}${x.id === q.best ? '<small>추천</small>' : ''}</button>`).join('')}</div>
-      <div class="note"><b>${t.title}</b>, ${t.model}에서 온 종족<br>${t.line}<br>사는 곳: ${t.land}<br>함께할 조수: ${t.buddy}</div><div class="tags">${t.good.map(g => `<span>${g}</span>`).join('')}</div><p class="small">어떤 종족을 골라도 받는 포인트는 똑같아요.</p>
+      <div class="note"><b>${t.title}</b>, ${t.model}${jong(t.model) ? '을' : '를'} 닮은 종족<br>${t.line}<br>사는 곳: ${t.land}<br>되찾을 것: ${t.lost}<br>함께할 조수: ${t.buddy}</div><div class="tags">${t.good.map(g => `<span>${g}</span>`).join('')}</div><p class="small">어떤 종족을 골라도 받는 포인트는 똑같아요.</p>
       <label class="field">문명의 주인님 이름<input id="intro-name" maxlength="12" autocomplete="off" placeholder="예: 새싹왕" value="${esc(name)}"></label>${btn('begin', '', `${t.name}으로 시작하기`, 'btn wide')}`);
   }
   function introPlan() {
@@ -456,7 +462,7 @@
   }
   function enter(state) {
     s = state; quiz = null; tab = null; battle = cup = null; $('intro').hidden = $('scene').hidden = true; $('modal').hidden = true; lastDay = today(s); $('stage').hidden = false; look('me'); newDay(1600);
-    setTimeout(() => { if (s && !tab && where === 'me') talk(stage.view.actors.find(a => a.role === 'buddy')); }, 900);
+    setTimeout(() => { if (s && !tab && where === 'me' && $('modal').hidden) talk(stage.view.actors.find(a => a.role === 'buddy')); }, 900);
     if (!prefs.walk) setTimeout(() => { if (s && !tab && where === 'me' && $('modal').hidden) { prefs.walk = true; store.set(PREF_KEY, prefs); toast(`땅을 누르면 ${byId(TRIBES, s.tribe).buddy}${jong(byId(TRIBES, s.tribe).buddy) ? '이' : ''}가 그곳으로 가요.`); } }, 8000);
   }
   const start = () => { const saved = cleanState(store.get(online.key())); if (saved) enter(saved); else { s = null; quiz = null; stage.view = introView(); render(); intro('title'); } };
@@ -575,7 +581,14 @@
       if (!await online.logout(force === 'force')) return modal(`<h2>아직 저장하지 못했어요</h2><p class="mid">지금 나가면 이 기기에서 다시 로그인할 때까지 마지막 기록이 올라가지 않아요.</p><div class="row">${btn('logout', 'force', '그래도 나가기', 'btn alt')}${btn('ok', '', '계속 하기')}</div>`);
       s = null; tab = null; start(); toast('로그아웃했어요.');
     },
-    quiz() { quiz = { n: 0, picks: {}, tribe: 'hanul' }; intro(); },
+    quiz() {
+      const go = () => { quiz = { n: 0, picks: {}, tribe: 'hanul' }; intro(); $('intro').querySelector('button')?.focus({ preventScroll: true }); }, who = online.id || 'guest';
+      if (prefs.tale === who) return go();
+      play('tap'); tale(() => { prefs.tale = who; store.set(PREF_KEY, prefs); go(); });
+    },
+    talenext() { play('tap'); if (++cut < TALE.length) showTale($('tale'), cut); else endTale(); }, taleskip() { play('tap'); endTale(); },
+    retale() { closeModal(); tale(); },
+    hello() { closeModal(); talk(stage.view.actors.find(a => a.role === 'buddy')); },
     answer(i) {
       play('tap'); const t = QUIZ[quiz.n].a[+i][1]; quiz.picks[t] = (quiz.picks[t] || 0) + 1; quiz.last = t; quiz.n++;
       // 동점이면 마지막에 고른 답의 종족을 먼저 추천합니다.
@@ -585,7 +598,9 @@
     },
     tribe(id) { quiz.name = $('intro-name').value; quiz.tribe = id; play('tap'); stage.view = introView(); intro(); },
     begin() { play('coin'); quiz.name = $('intro-name').value.trim() || '새싹왕'; draft = FULL_PLAN(); introPlan(); },
-    beginplan(id) { play('login'); const n = newState(quiz.tribe, quiz.name); if (id !== 'later') n.plan = makePlan(draft); enter(n); },
+    beginplan(id) { play('login'); const n = newState(quiz.tribe, quiz.name); if (id !== 'later') n.plan = makePlan(draft); enter(n);
+      const t = byId(TRIBES, s.tribe); modal(`${heroArt('buddy/' + s.tribe)}<h2>반가워! 나는 ${t.buddy}${jong(t.buddy) ? '이야' : '야'}</h2><p class="mid">“${t.hello}”</p><div class="note">${t.name}이 잃어버린 것은 <b>${t.lost}</b>${jong(t.lost) ? '이에요' : '예요'}. 공부하며 문명을 키워 함께 되찾아요.</div>${btn('hello', '', '같이 시작하기', 'btn wide')}`);
+    },
     plansub(id) { play('tap'); draft[id] = draft[id]?.length ? [] : [0, 1, 2, 3, 4]; drawPlan(); },
     planday(v) { play('tap'); const [id, i] = v.split('|'), d = new Set(draft[id] || []); d.has(+i) ? d.delete(+i) : d.add(+i); draft[id] = [...d].sort(); drawPlan(); },
     editplan: editPlan, saveplan() { const p = makePlan(draft); if (!p) return toast('과목을 하나는 골라 주세요.'); s.plan = p; save(); closeModal(); render(); toast('공부 일정을 정했어요!'); },
@@ -610,6 +625,7 @@
   $('say').addEventListener('click', () => { speech = null; $('say').hidden = true; });
   addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
+    if (taleOpen()) return endTale();
     if (!$('modal').hidden) { if (!battle && !duel && !choice) closeModal(); } else if (!$('scene').hidden) return; else if (placing) ACT.cancelplace(); else if (tab) ACT.close(); else if (s && where !== 'me') look('me');
   });
 
