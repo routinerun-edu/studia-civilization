@@ -11,25 +11,16 @@
   const GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="#203855" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/></svg>';
 
   let s = null, tab = null, where = 'me', battle = null, duel = null, cup = null, placing = null;
-  let quiz = null, prefs = { sound: true, ...store.get(PREF_KEY) }, speech = null, lastDay = '';
+  let quiz = null, prefs = { sound: true, music: 1, effect: 1, ...store.get(PREF_KEY) }, speech = null, lastDay = '';
 
-  // ── 소리 ──
-  let ac = null;
-  const tone = (f, at, len, type = 'triangle', vol = .16) => {
-    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
-    o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + len);
-    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
-  };
-  const SOUND = {
-    tap: () => tone(520, 0, .08), coin: () => { tone(880, 0, .12); tone(1318, .08, .25); },
-    build: () => { [0, .22, .44, .66, .88].forEach((t, i) => { tone(150 + i % 2 * 40, t, .09, 'square', .12); tone(1900, t, .03, 'square', .04); }); [523, 659, 784, 1047].forEach((f, i) => tone(f, 1.2 + i * .1, .4)); },
-    learn: () => [440, 554, 659, 880].forEach((f, i) => tone(f, i * .09, .35, 'sine')),
-    hit: () => { tone(120, 0, .18, 'sawtooth', .16); tone(70, .03, .22, 'square', .12); }, guard: () => { tone(620, 0, .14, 'square', .07); tone(930, .02, .2); },
-    spc: () => { [300, 500, 800, 1200].forEach((f, i) => tone(f, i * .05, .2, 'sawtooth', .08)); tone(90, .25, .35, 'square', .15); },
-    win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * .13, .5)), lose: () => [440, 392, 349].forEach((f, i) => tone(f, i * .2, .4, 'sine')),
-    era: () => [392, 523, 659, 784, 1047, 1319].forEach((f, i) => { tone(f, i * .16, .7); tone(f / 2, i * .16, .7, 'sine', .1); }),
-  };
-  const play = k => { if (!prefs.sound) return; try { ac ||= new AudioContext(); if (ac.state === 'suspended') ac.resume(); SOUND[k](); } catch { /* 소리를 낼 수 없는 기기 */ } };
+  // ── 소리 ── 소리를 내는 일은 sound.js가 합니다. prefs.sound는 전체 끄기, music과 effect는 크기입니다.
+  let heard = false; // 이번에 누른 단추가 자기 소리를 냈는지
+  const play = k => { heard = true; sound.play(k); };
+  const applySound = () => { sound.set(prefs.sound ? prefs.music : 0, prefs.sound ? prefs.effect : 0); document.querySelectorAll('[data-act="sound"]').forEach(b => { b.innerHTML = SPEAKER(prefs.sound); b.setAttribute('aria-label', `소리 ${prefs.sound ? '끄기' : '켜기'}`); }); };
+  const soundBtn = () => `<button type="button" class="icon mute" data-act="sound" aria-label="소리 ${prefs.sound ? '끄기' : '켜기'}">${SPEAKER(prefs.sound)}</button>`;
+  const setMusic = () => sound.music(!$('intro').hidden || !s ? 'title' : battle || duel ? 'battle' : where === 'me' && !cup ? 'town' : 'world');
+  const LEVELS = [[0, '끄기'], [.45, '작게'], [1, '보통']];
+  const levelRow = (k, name) => `<div class="level"><b>${name}</b>${LEVELS.map(([v, n]) => `<button type="button" data-act="level" data-id="${k}|${v}" aria-pressed="${(prefs.sound ? prefs[k] : 0) === v}">${n}</button>`).join('')}</div>`;
 
   // ── 저장과 알림 ──
   const save = () => { if (!s) return; const key = s.trial ? TRIAL_KEY : online.key(), old = JSON.stringify(store.get(key)); store.set(key, s); if (!s.trial && old !== JSON.stringify(s)) online.changed(); if (!store.ok) toast('이 브라우저에는 저장할 수 없어요. 설정에서 기록 코드를 복사해 두세요.'); };
@@ -139,13 +130,13 @@
 
   // ── 그리기 ──
   function render() {
-    const on = !!s && $('intro').hidden;
+    const on = !!s && $('intro').hidden; setMusic(); $('mute').hidden = on;
     for (const id of ['top', 'menu', 'side']) $(id).hidden = !on;
     if (!on) { $('sheet').hidden = $('banner').hidden = $('world').hidden = true; return; }
     const era = eraOf(s.growth), n = toNextEra(s), from = ERAS[era].at;
     $('top').innerHTML = `<button type="button" class="who" data-act="era">${art('buddy/' + s.tribe)}<div><b>${esc(s.name)}의 ${ERAS[era].name}</b>${bar(n ? (s.growth - from) / (s.growth - from + n.left) * 100 : 100)}<small>${n ? `${n.name}까지 ${n.left}P` : '마지막 시대에 도착했어요'}</small></div></button>
       <button type="button" class="coin" data-act="coin" aria-label="보유 포인트 ${s.points}">${s.points}P</button>
-      <button type="button" class="icon push" data-act="sound" aria-label="소리 ${prefs.sound ? '끄기' : '켜기'}">${SPEAKER(prefs.sound)}</button><button type="button" class="icon" data-act="settings" aria-label="설정">${GEAR}</button>`;
+      ${soundBtn().replace('mute', 'push')}<button type="button" class="icon" data-act="settings" aria-label="설정">${GEAR}</button>`;
     $('side').innerHTML = (s.trial ? `<div class="trial">체험하는 중이에요${btn('nextday', '', '다음 날로')}${btn('endtrial', '', '체험 끝내기')}</div>` : '') + `<button type="button" class="icon push" data-act="zoom" data-id="1.25" aria-label="크게 보기" style="margin-left:auto;font:400 28px var(--title)">+</button><button type="button" class="icon" data-act="zoom" data-id="0.8" aria-label="작게 보기" style="margin-left:auto;font:400 28px var(--title)">−</button>` + (where === 'world' && NEWCOMERS.some(f => !Object.hasOwn(s.world.seat, f.id)) ? `<button type="button" class="invite" data-act="invite">새 친구 불러보기<small>예시 친구가 와요</small></button>` : '');
     if (tab || placing) $('side').hidden = true;
     const left = studyLeft(s).length, flags = Math.max(0, flagsLeft(s));
@@ -182,7 +173,7 @@
   // ── 대륙 ──
   function take(k) {
     const r = claim(s, k); if (!r) return;
-    play('build'); refresh(); stage.view.born = { k, time: performance.now() }; save(); render();
+    play('discover'); refresh(); stage.view.born = { k, time: performance.now() }; save(); render();
     toast(`안개가 걷히고 ${r.land.name}${jong(r.land.name) ? '을' : '를'} 발견했어요!`);
     if (r.met.length) setTimeout(() => meetInfo(r.met), 900);
   }
@@ -380,6 +371,7 @@
   function settings() {
     modal(`<h2>설정</h2><label class="field">문명 주인님 이름<input id="set-name" maxlength="12" value="${esc(s.name)}"></label>${btn('rename', '', '이름 저장', 'btn alt')}
       <h3>내 아이디</h3>${online.id ? `<p class="small"><b>${esc(online.id)}</b> ${saveNote()}</p>${btn('logout', '', '로그아웃', 'btn alt')}` : `<p class="small">선생님께 받은 아이디로 들어가면 다른 기기에서도 이어서 할 수 있어요.</p>${btn('login', '', '내 아이디로 들어가기', 'btn alt')}`}
+      <h3>소리</h3><div id="sound-levels">${levelRow('music', '배경 음악')}${levelRow('effect', '효과음')}</div>
       <h3>미리 체험하기</h3><p class="small">원하는 시대의 예시 도시를 볼 수 있어요. 내 기록은 따로 안전하게 남아요.</p><div class="eras">${ERAS.map((e, i) => btn('trial', i, e.name.replace('시대', '').replace(' 문명', ''), 'btn alt')).join('')}</div>
       <h3>공부와 마을</h3><div class="row">${btn('editplan', '', '공부 일정', 'btn alt')}${btn('records', '', '내 기록', 'btn alt')}${btn('people', '', '마을 사람들', 'btn alt')}</div>
       <h3>내 기록 옮기기</h3><p class="small">${online.id ? '문명을 따로 보관하고 싶을 때 코드를 복사해 두세요.' : '기록은 이 브라우저에만 저장돼요. 코드를 복사해 두면 다른 기기에서도 이어서 할 수 있어요.'}</p><textarea id="set-code" rows="2" aria-label="기록 코드" placeholder="다른 기기의 기록 코드를 붙여 넣어요"></textarea><div class="row">${btn('export', '', '코드 복사', 'btn alt')}${btn('import', '', '불러오기', 'btn alt')}</div>
@@ -392,12 +384,12 @@
   const unit = (sheet, cls = '') => `<div class="unit ${cls}" style="background-image:url(assets/${sheet}.webp)"></div>`;
   const eraMine = () => eraOf(s.growth);
   function showBattle(ev) {
-    const { my, foe } = battle, f = foeOf(battle.friend), sc = $('scene'), star = f.id === 'teacher', eras = [eraMine(), star ? eraMine() : f.era]; sc.className = ''; sc.hidden = false; stopFight();
+    const { my, foe } = battle, f = foeOf(battle.friend), sc = $('scene'), star = f.id === 'teacher', eras = [eraMine(), star ? eraMine() : f.era]; sc.className = ''; sc.hidden = false; stopFight(); setMusic();
     // 맞기 전 체력에서 시작해 맞는 순간에 줄어듭니다.
     const old = ev ? { mine: my.hp + ev.toMe - ev.healed, foe: foe.hp + ev.toFoe } : { mine: my.hp, foe: foe.hp };
     const stat = (side, n, o) => `<div class="stat ${side}"><b>${esc(n)}</b><div class="bar ${old[side] / o.max < .35 ? 'low' : ''}"><i style="width:${old[side] / o.max * 100}%"></i></div><div class="pips"><span>체력 ${old[side]}/${o.max}</span><span style="flex:1"></span>기력 <i class="${o.en > 0 ? 'on' : ''}"></i><i class="${o.en > 1 ? 'on' : ''}"></i></div></div>`;
     const line = ev ? `${f.name}의 체력이 ${ev.toFoe} 줄고, 우리 체력이 ${ev.toMe} 줄었어요.${ev.dodged ? ` 망원경 덕분에 ${ev.dodged} 피했어요.` : ''}${ev.healed ? ` 치료로 ${ev.healed} 회복했어요.` : ''}` : `상대가 다음에 할 행동을 미리 보여 줘요. 특수 공격이 오면 막아 보세요!`;
-    sc.innerHTML = `<div class="sbar"><h2>${battle.turn}번째 턴 <small style="font-size:16px">/ ${MAX_TURN}</small></h2>${btn('leave', '', '그만하기', 'btn alt')}</div>
+    sc.innerHTML = `<div class="sbar"><h2>${battle.turn}번째 턴 <small style="font-size:16px">/ ${MAX_TURN}</small></h2>${soundBtn()}${btn('leave', '', '그만하기', 'btn alt')}</div>
       <div class="field2"><div class="arena"><div class="intent">${battle.result ? '대전 끝' : `다음 행동: ${CMD[battle.intent][0]}`}</div>${squadHtml('mine', looksOf(s), eras[0], 'guard' + my.stage)}${squadHtml('foe', looksOfEra(eras[1]), eras[1], star ? 'hi-teacher' : 'guard' + f.era)}</div>${stat('mine', s.name, my)}${stat('foe', f.name, foe)}</div>
       <div class="orders"><p aria-live="polite">${line}</p><div class="cmds">${Object.entries(CMD).map(([k, [n, a]]) => `<button type="button" data-act="cmd" data-id="${k}" ${battle.result || (k === 'spc' && my.en < 2) ? 'disabled' : ''}>${art(a)}${n}<small>${{ atk: `피해 ${my.atk}, 기력 +1`, def: `피해 ${my.def} 막기, 기력 +1`, spc: my.en < 2 ? `기력 ${2 - my.en}개 더 필요` : `피해 ${my.special}, 기력 -2` }[k]}</small></button>`).join('')}</div></div>`;
     const hp = side => { const o = side === 'mine' ? my : foe, el = sc.querySelector('.stat.' + side), b = el.querySelector('.bar'); b.classList.toggle('low', o.hp / o.max < .35); b.firstChild.style.width = o.hp / o.max * 100 + '%'; el.querySelector('.pips span').textContent = `체력 ${o.hp}/${o.max}`; };
@@ -407,7 +399,7 @@
   function miniStar(b) {
     if (tab === 'study') tab = null; stage.on = false; $('toast').classList.remove('on');
     const era = eraOf(s.growth), hall = ERAS[era].hall;
-    duel = openStar($('scene'), { b, names: [s.name, '박사숲 선생님'], looks: [looksOf(s), { ...looksOfEra(Math.max(1, era)), guard: 'guard' + era }], lands: [s.tribe, 'terra'], halls: [hall, hall], lost: s.lost, calm: calm.matches, sound: play, toast, onEnd: endMini, onLeave: leaveMini });
+    duel = openStar($('scene'), { b, names: [s.name, '박사숲 선생님'], looks: [looksOf(s), { ...looksOfEra(Math.max(1, era)), guard: 'guard' + era }], lands: [s.tribe, 'terra'], halls: [hall, hall], lost: s.lost, calm: calm.matches, sound: play, toast, mute: soundBtn(), onEnd: endMini, onLeave: leaveMini }); setMusic();
   }
   function leaveMini() { duel?.close(); duel = null; stage.on = true; $('modal').hidden = $('scene').hidden = true; render(); }
   function endMini(r, b) {
@@ -430,7 +422,7 @@
 
   // ── 주간 대회 ──
   function showCup() {
-    const sc = $('scene'); sc.className = 'cup'; sc.hidden = false; let html;
+    const sc = $('scene'); sc.className = 'cup'; sc.hidden = false; setMusic(); let html;
     if (cup.done) {
       const rows = [...cup.rivals.map(r => { const f = byId(PEOPLE, r.id); return [f.name, r.score, f.tribe, false]; }), [s.name, cup.score, s.tribe, true]].sort((a, b) => b[1] - a[1] || b[3] - a[3]), p = cup.parts;
       const low = [['study', 40, '공부 실천을 하루에 하나씩 더 늘려 보세요.'], ['town', 20, '아직 없는 건물을 하나 지어 보세요.'], ['tech', 22, '다음 연구 목표를 정해 보세요.'], ['strategy', 18, '문제의 원인을 바로 해결하는 방법을 찾아보세요.']].sort((a, b) => p[a[0]] / a[1] - p[b[0]] / b[1])[0];
@@ -439,12 +431,12 @@
       const r = cup.rounds[cup.round], ev = EVENTS[r.e];
       html = `<p class="small">${cup.round + 1}번째 문제, 모두 3문제</p><h2>${ev.q}</h2><div class="answers">${r.order.map(i => { const c = ev.c[i], got = s.techs.includes(c[1]); return cup.picked == null ? `<button type="button" data-act="choose" data-id="${i}">${c[0]}<br><small class="small">${nameOf('tech/' + c[1])} ${got ? '연구 완료, 점수 +2' : '연구 전'}</small></button>` : `<div class="note" style="${i === cup.picked ? 'background:var(--gold)' : ''}"><b>${c[0]}</b> ${choicePoints(s, c)}점<br>${c[3]}</div>`; }).join('')}</div>${cup.picked == null ? '' : btn('nextround', '', cup.round < 2 ? '다음 문제' : '결과 보기', 'btn wide')}`;
     }
-    sc.innerHTML = `<div class="sbar"><h2>${TEACHER_ISLE} ${cup.real ? '주간 대회' : '연습 대회'}</h2>${cup.done ? '' : btn('leavecup', '', '나가기', 'btn alt')}</div><div class="cupcard"><div class="crowd">${TRIBES.map(t => art('buddy/' + t.id)).join('')}</div>${html}</div>`;
+    sc.innerHTML = `<div class="sbar"><h2>${TEACHER_ISLE} ${cup.real ? '주간 대회' : '연습 대회'}</h2>${soundBtn()}${cup.done ? '' : btn('leavecup', '', '나가기', 'btn alt')}</div><div class="cupcard"><div class="crowd">${TRIBES.map(t => art('buddy/' + t.id)).join('')}</div>${html}</div>`;
   }
 
   // ── 처음 화면과 종족 질문 ──
   function intro(step) {
-    $('intro').hidden = false; $('intro').className = quiz ? 'side' : '';
+    $('intro').hidden = false; $('intro').className = quiz ? 'side' : ''; $('mute').hidden = false; setMusic();
     const q = quiz, card = h => { $('intro').innerHTML = `<div class="intro-card">${h}</div>`; };
     if (step === 'title') return card(`<h1>스터디아<small>문명의 시작</small></h1><p>내가 공부한 만큼 자라는 나만의 문명. 주민들이 새로운 문명의 주인님을 기다리고 있어요.</p>${online.id ? `<p class="small">${esc(online.id)} 아이디로 들어왔어요.</p>${btn('quiz', '', '내 종족 찾으러 가기', 'btn wide')}<button type="button" class="link" data-act="logout">다른 아이디로 들어가기</button>` : `${btn('login', '', '내 아이디로 들어가기', 'btn wide')}${btn('quiz', '', '아이디 없이 시작하기', 'btn alt wide')}`}<button type="button" class="link" data-act="trial" data-id="3">산업시대 도시 먼저 체험하기</button>`);
     if (step === 'login') {
@@ -510,9 +502,9 @@
     if (!$('login-pw').value) { note.textContent = '비밀번호를 넣어 주세요.'; return $('login-pw').focus(); }
     b.disabled = true; note.textContent = '들어가는 중이에요.';
     try {
-      const r = await online.login($('login-id').value, $('login-pw').value); play('era');
+      const r = await online.login($('login-id').value, $('login-pw').value); play('login');
       if (r.is === 'choose') online.on(r); else bringGuest();
-    } catch (err) { if (online.id) return start(); note.textContent = LOGIN_NOTE[err.code] || '지금은 연결할 수 없어요. 인터넷을 확인하고 다시 해 봐요.'; b.disabled = false; }
+    } catch (err) { if (online.id) return start(); play('oops'); note.textContent = LOGIN_NOTE[err.code] || '지금은 연결할 수 없어요. 인터넷을 확인하고 다시 해 봐요.'; b.disabled = false; }
   });
   const saveNote = () => (online.problem === 'login' ? '로그인이 풀렸어요. 로그아웃한 뒤 다시 들어와 주세요. 기록은 이 기기에 남아 있어요.' : online.problem ? '인터넷이 연결되면 저장할게요. 기록은 이 기기에 남아 있어요.' : online.waiting ? '조금 뒤에 저장돼요.' : '모두 저장했어요.');
 
@@ -536,7 +528,8 @@
     },
     close() { const c = tab === 'cup'; tab = null; c ? look('me') : render(); $('menu').querySelector('button')?.focus({ preventScroll: true }); },
     era: () => eraInfo(), coin: () => toast('포인트는 건설과 연구에 써요. 공부하면 다시 모을 수 있어요.'),
-    sound() { prefs.sound = !prefs.sound; store.set(PREF_KEY, prefs); render(); play('coin'); },
+    sound() { prefs.sound = !prefs.sound; if (prefs.sound && !prefs.music && !prefs.effect) prefs.music = prefs.effect = 1; store.set(PREF_KEY, prefs); applySound(); play('coin'); },
+    level(v) { const [k, n] = v.split('|'); if (!prefs.sound) { prefs.sound = true; prefs.music = prefs.effect = 0; } prefs[k] = +n; if (!prefs.music && !prefs.effect) prefs.sound = false; store.set(PREF_KEY, prefs); applySound(); $('sound-levels').innerHTML = levelRow('music', '배경 음악') + levelRow('effect', '효과음'); $('sound-levels').querySelector(`[data-id="${v}"]`).focus({ preventScroll: true }); if (k === 'effect') play('coin'); },
     settings, zoom: k => stage.zoomBy(+k), ok: closeModal,
     home() { tab = null; look('me'); }, visit(id) { tab = null; play('tap'); look(id); },
     mission(id) {
@@ -573,7 +566,7 @@
     leave() { if (duel) return leaveMini(); stopFight(); battle = null; stage.on = true; $('modal').hidden = $('scene').hidden = true; render(); },
     cup(id) { if (id === 'real' ? cupBlock(s) : !canFight(s)) return; cup = newCup(s, id === 'real'); stage.on = false; $('toast').classList.remove('on'); showCup(); },
     choose(i) { const r = cup.rounds[cup.round]; cup.picked = +i; cup.strategy += choicePoints(s, EVENTS[r.e].c[+i]); play('tap'); showCup(); },
-    nextround() { cup.picked = null; if (cup.round < 2) cup.round++; else { finishCup(s, cup); save(); play(cup.rank < 3 ? 'win' : 'learn'); } showCup(); $('scene').scrollTop = 0; },
+    nextround() { cup.picked = null; if (cup.round < 2) cup.round++; else { finishCup(s, cup); save(); play(cup.rank < 3 ? 'win' : 'lose'); } showCup(); $('scene').scrollTop = 0; },
     leavecup() { cup = null; stage.on = true; $('scene').hidden = true; render(); },
     login() { closeModal(); s = null; tab = null; quiz = null; stage.view = introView(); render(); intro('login'); }, backtitle: () => start(),
     pickciv(id) { const done = choice; choice = null; closeModal(); done(id); },
@@ -591,8 +584,8 @@
       stage.view = introView(); intro(); $('intro').querySelector('button')?.focus({ preventScroll: true });
     },
     tribe(id) { quiz.name = $('intro-name').value; quiz.tribe = id; play('tap'); stage.view = introView(); intro(); },
-    begin() { play('tap'); quiz.name = $('intro-name').value.trim() || '새싹왕'; draft = FULL_PLAN(); introPlan(); },
-    beginplan(id) { play('era'); const n = newState(quiz.tribe, quiz.name); if (id !== 'later') n.plan = makePlan(draft); enter(n); },
+    begin() { play('coin'); quiz.name = $('intro-name').value.trim() || '새싹왕'; draft = FULL_PLAN(); introPlan(); },
+    beginplan(id) { play('login'); const n = newState(quiz.tribe, quiz.name); if (id !== 'later') n.plan = makePlan(draft); enter(n); },
     plansub(id) { play('tap'); draft[id] = draft[id]?.length ? [] : [0, 1, 2, 3, 4]; drawPlan(); },
     planday(v) { play('tap'); const [id, i] = v.split('|'), d = new Set(draft[id] || []); d.has(+i) ? d.delete(+i) : d.add(+i); draft[id] = [...d].sort(); drawPlan(); },
     editplan: editPlan, saveplan() { const p = makePlan(draft); if (!p) return toast('과목을 하나는 골라 주세요.'); s.plan = p; save(); closeModal(); render(); toast('공부 일정을 정했어요!'); },
@@ -602,7 +595,7 @@
     explore() { const k = bestPlot(s); if (k) take(k); }, meetnext: ids => meetInfo(ids.split(',')),
     plant(v) { const [k, id] = v.split('|'); if (!plant(s, k, id)) return; closeModal(); play('build'); save(); refresh(); render(); },
     freeland: () => toast('새 친구가 올 자리예요. 먼저 온 친구도 차지할 수 없어요.'),
-    invite() { const f = welcome(s); if (!f) return; play('era'); const met = greet(s); save(); refresh(); render(); modal(`${heroArt('buddy/' + f.tribe)}<h2>새 문명이 나타났어요!</h2><p class="mid">${f.name}${jong(f.name) ? '이' : '가'} 빈 땅에 도시를 세웠어요. 다음 친구를 위한 새 땅도 대륙 옆에 붙었어요.</p><div class="note">늦게 온 친구는 처음 ${HOME_PLOTS}구역까지 땅을 두 배 빠르게 넓혀요. 지금은 예시 친구예요.</div>${met.length ? btn('meetnext', met.join(), '국경에서 인사하기', 'btn wide') : btn('ok', '', '환영해!', 'btn wide')}`); },
+    invite() { const f = welcome(s); if (!f) return; play('discover'); const met = greet(s); save(); refresh(); render(); modal(`${heroArt('buddy/' + f.tribe)}<h2>새 문명이 나타났어요!</h2><p class="mid">${f.name}${jong(f.name) ? '이' : '가'} 빈 땅에 도시를 세웠어요. 다음 친구를 위한 새 땅도 대륙 옆에 붙었어요.</p><div class="note">늦게 온 친구는 처음 ${HOME_PLOTS}구역까지 땅을 두 배 빠르게 넓혀요. 지금은 예시 친구예요.</div>${met.length ? btn('meetnext', met.join(), '국경에서 인사하기', 'btn wide') : btn('ok', '', '환영해!', 'btn wide')}`); },
     nextday() { s.dayOffset++; lastDay = today(s); newDay(); render(); toast('하루가 지났어요. 새로운 공부를 기록해 보세요.'); },
     endtrial() { store.del(TRIAL_KEY); s = null; tab = null; start(); },
     rename() { s.name = $('set-name').value.trim().slice(0, 12) || s.name; save(); closeModal(); render(); },
@@ -611,7 +604,9 @@
     askreset() { modal(`<h2>정말 처음부터 할까요?</h2><p class="mid">${s.trial ? '체험 도시를' : '지금 도시와 공부 기록을'} 모두 지워요. 되돌릴 수 없어요.</p><div class="row">${btn('reset', '', '모두 지우기', 'btn alt')}${btn('ok', '', '그대로 두기')}</div>`); },
     reset() { if (s.trial) store.del(TRIAL_KEY); else online.clear(); s = null; tab = null; closeModal(); start(); },
   };
-  addEventListener('click', e => { const b = e.target.closest?.('[data-act]'); if (b && !b.disabled) ACT[b.dataset.act](b.dataset.id); else if (e.target === $('modal') && !battle && !duel && !choice) closeModal(); });
+  // 자기 소리가 없는 단추는 여기서 누르는 소리를 냅니다.
+  addEventListener('click', () => { heard = false; }, true);
+  addEventListener('click', e => { const b = e.target.closest?.('[data-act]'); if (b && !b.disabled) { ACT[b.dataset.act](b.dataset.id); if (!heard) play(b.dataset.act === 'tab' ? (tab ? 'open' : 'close') : /^(ok|close|leave|leavecup|home|cancelplace|backtitle)$/.test(b.dataset.act) ? 'close' : 'tap'); } else if (e.target.closest?.('[data-star]')) { if (!heard) play('tap'); } else if (e.target === $('modal') && !battle && !duel && !choice) closeModal(); });
   $('say').addEventListener('click', () => { speech = null; $('say').hidden = true; });
   addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
@@ -619,6 +614,7 @@
   });
 
   // 페이지가 새 버전으로 바뀌어도 보던 화면으로 돌아옵니다.
+  applySound(); setMusic();
   let booting = true, late = null;
   async function boot(d) {
     stage.view = null;

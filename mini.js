@@ -14,7 +14,7 @@ function openStar(root, o) {
   const img = k => `<img src="assets/${k}.webp" alt="">`;
   root.className = 'star-scene'; root.hidden = false;
   root.innerHTML = `<div class="mtop"><div class="mphase"><div><b></b><small></small></div><i class="mclock" role="timer"></i></div><div class="mscore"></div><button type="button" class="btn alt mhelp" data-star="help">도움말</button><button type="button" class="btn alt" data-star="leave">그만하기</button></div>
-    <div class="mlegend"><span>${{ land: img('battle/land') + '깃발: 턴마다 점수', guard: img('battle/gate') + '먹구름이 못 오게', boss: '<i></i>빨간 칸: 피해요', carry: img('battle/chest') + '보물: 본부로' }[b.mode]}</span><span>${img('battle/gem')}보석: 힘 카드</span><span>${img('land/hill')}산: 못 가요</span></div><div class="mboard"><canvas role="img" aria-label="결전이 벌어지는 섬"></canvas><div class="mbanner" aria-live="polite" hidden></div></div><div class="mpanel"></div><div class="mcover"></div>`;
+    <div class="mlegend"><span>${{ land: img('battle/land') + '깃발: 턴마다 점수', guard: img('battle/gate') + '먹구름이 못 오게', boss: '<i></i>빨간 칸: 피해요', carry: img('battle/chest') + '보물: 본부로' }[b.mode]}</span><span>${img('battle/gem')}보석: 힘 카드</span><span>${img('land/hill')}산: 못 가요</span></div><div class="mboard">${o.mute || ''}<canvas role="img" aria-label="결전이 벌어지는 섬"></canvas><div class="mbanner" aria-live="polite" hidden></div></div><div class="mpanel"></div><div class="mcover"></div>`;
   const $ = q => root.querySelector(q), canvas = $('canvas'), c = canvas.getContext('2d'), panel = $('.mpanel'), cover = $('.mcover');
   const btn = (act, id, label, cls = 'btn', off) => `<button type="button" class="${cls}" data-star="${act}" data-id="${id}" ${off ? 'disabled' : ''}>${label}</button>`;
   const look = u => o.looks[sideOf(u)][u.role];
@@ -149,11 +149,11 @@ function openStar(root, o) {
   }
 
   // ── 부대가 움직이는 모습 ──
-  const gem = (ev, me) => { if (ev.loot) { if (ev.loot === 'home') { burst(me.at, ['chest', 2], 1, .9, 300); setTimeout(() => alive && burst(me.at, ['chest', 3], 1, .9, 1100), calm ? 0 : 280); burst(me.at, CHEER, 2, 1.1, 1200); } o.sound(ev.loot === 'home' ? 'win' : 'coin'); float(me.at, ev.loot === 'home' ? '보물을 옮겼어요!' : '보물을 들었어요!', '#a35a00', 1300, .28); score(); } if (ev.gem) { o.sound('learn'); burst(me.at, ['shot', 2], .8, 1.2, 900); float(me.at, '힘 카드 +1장', '#7a4bb0', 1100, .26); } };
+  const gem = (ev, me) => { if (ev.loot) { if (ev.loot === 'home') { burst(me.at, ['chest', 2], 1, .9, 300); setTimeout(() => alive && burst(me.at, ['chest', 3], 1, .9, 1100), calm ? 0 : 280); burst(me.at, CHEER, 2, 1.1, 1200); } o.sound(ev.loot === 'home' ? 'learn' : 'coin'); float(me.at, ev.loot === 'home' ? '보물을 옮겼어요!' : '보물을 들었어요!', '#a35a00', 1300, .28); score(); } if (ev.gem) { o.sound('learn'); burst(me.at, ['shot', 2], .8, 1.2, 900); float(me.at, '힘 카드 +1장', '#7a4bb0', 1100, .26); } };
   async function show(ev) {
     const i = b.U.indexOf(ev.u), me = pose[i];
     if (ev.kind === 'miss') { float(me.at, '길이 바뀌어 못 했어요', '#6d7b85', 1100, .24); return wait(700); }
-    if (ev.kind === 'move') { me.f = ev.u.role === 'bow' ? 0 : 1; await tween(i, spot(ev.u), 260 + 200 * hexFar(ev.from, ev.to), hexFar(ev.from, ev.to) * 2); face(i); if (ev.flag) { o.sound('coin'); float(me.at, '깃발을 꽂았어요!', STAR_COLORS[ev.u.p], 1000, .26); } gem(ev, me); return wait(ev.flag || ev.gem || ev.loot ? 420 : 160); }
+    if (ev.kind === 'move') { me.f = ev.u.role === 'bow' ? 0 : 1; await tween(i, spot(ev.u), 260 + 200 * hexFar(ev.from, ev.to), hexFar(ev.from, ev.to) * 2); face(i); if (ev.flag) { o.sound('flag'); float(me.at, '깃발을 꽂았어요!', STAR_COLORS[ev.u.p], 1000, .26); } gem(ev, me); return wait(ev.flag || ev.gem || ev.loot ? 420 : 160); }
     if (ev.hit != null || ev.tiles || ev.kind === 'gate' || ev.kind === 'crawl') return showCloud(ev);
     const j = b.U.indexOf(ev.foe), you = pose[j], at = you.at, way = Math.sign(at[0] - me.at[0]) || (ev.u.p ? -1 : 1), start = me.at; me.busy = you.busy = true;
     you.flip = way > 0; me.flip = way < 0;
@@ -169,7 +169,7 @@ function openStar(root, o) {
     me.f = you.f = 0; const back = [];
     if (ev.down) { burst(pose[lost].at, DUST, 1.1, .3, 600); pose[lost].busy = false; } // 쉬는 부대는 사라졌다가 본부에서 나옵니다.
     for (const n of [i, j]) { const u = b.U[n]; if (u.rest) { pose[n].at = spot(u); pose[n].busy = false; } else back.push(tween(n, spot(u), 420, 1)); }
-    await Promise.all(back); [i, j].forEach(face); score(); if (ev.flag) { o.sound('coin'); burst(me.at, CHEER, 1.5, .6, 700); float(me.at, '깃발을 꽂았어요!', STAR_COLORS[ev.u.p], 1000, .26); } gem(ev, me); return wait(260);
+    await Promise.all(back); [i, j].forEach(face); score(); if (ev.flag) { o.sound('flag'); burst(me.at, CHEER, 1.5, .6, 700); float(me.at, '깃발을 꽂았어요!', STAR_COLORS[ev.u.p], 1000, .26); } gem(ev, me); return wait(260);
   }
 
   // 맞은 먹구름. 힘이 남으면 움찔하고 돌아오고, 다 없어지면 흩어져 사라집니다.
@@ -240,7 +240,7 @@ function openStar(root, o) {
     clearInterval(clock); let last = performance.now();
     clock = setInterval(() => { const now = performance.now(); if (!document.hidden && cover.hidden) left -= Math.min(1, (now - last) / 1000); last = now; ticking(); if (left <= 0) start(true); }, 250);
   }
-  var ticking = () => { const n = Math.max(0, Math.ceil(left)), el = $('.mclock'); if (el.textContent !== String(n)) { el.textContent = n; el.classList.toggle('hurry', n <= 10); if (n <= 5 && n && phase === 'plan') o.sound('tap'); } };
+  var ticking = () => { const n = Math.max(0, Math.ceil(left)), el = $('.mclock'); if (el.textContent !== String(n)) { el.textContent = n; el.classList.toggle('hurry', n <= 10); if (n <= 5 && n && phase === 'plan') o.sound('tick'); } };
   async function start(late) {
     if (phase !== 'plan') return; phase = 'show'; news = []; clearInterval(clock); $('.mclock').textContent = '';
     if (late) { const rest = mineOf().filter(u => !u.rest && !planOf(b, u)); if (rest.length) { const a = autoPlan(b, 0, 1, rest); applyPlan(b, 0, a); banner('시간이 다 되어 남은 부대는 컴퓨터가 정했어요'); await wait(1100); } }
@@ -277,8 +277,8 @@ function openStar(root, o) {
     open(`<h2>${info.name}</h2><p class="mid">${coop ? info.text + '.' : `박사숲 선생님과 ${MINI.rounds}턴을 겨뤄요.`} 15분쯤 걸려요.</p>${sides}${roles()}${rules}<div class="row">${btn('leave', '', '다음에', 'btn alt')}${coop ? btn('go', '', '시작하기') : btn('dice', '', '주사위 굴리기')}</div>`); cover.querySelector('.btn:not(.alt)').focus({ preventScroll: true });
   }
   async function dice() {
-    rollDice(b); if (!calm) for (let i = 0; i < 9; i++) { table([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)], '데굴데굴...', ''); o.sound('tap'); await wait(90 + i * 12); }
-    o.sound('win'); table(b.dice, `${b.first ? '선생님이' : '우리가'} 먼저 움직여요. 다음 턴부터는 순서를 번갈아 바꿔요.`, btn('go', '', '준비!', 'btn wide')); cover.querySelector('.btn').focus({ preventScroll: true });
+    rollDice(b); if (!calm) for (let i = 0; i < 9; i++) { table([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)], '데굴데굴...', ''); o.sound('dice'); await wait(90 + i * 12); }
+    o.sound('learn'); table(b.dice, `${b.first ? '선생님이' : '우리가'} 먼저 움직여요. 다음 턴부터는 순서를 번갈아 바꿔요.`, btn('go', '', '준비!', 'btn wide')); cover.querySelector('.btn').focus({ preventScroll: true });
   }
 
   // ── 누르기 ──

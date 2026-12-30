@@ -10,6 +10,7 @@
 | `village.js` | 공통 그림 도구, 주민, 움직이는 무대 |
 | `city.js` | 내 도시와 친구 도시 그리기, 조수 움직이기(`sendBuddy`, `routeTo`, `moveBuddy`). `WIDE`는 건물 사이를 벌리는 배율이고 저장된 자리 번호는 바꾸지 않습니다 |
 | `isle.js` | 선생님 섬. 건물 자리 `ISLE_TOWN`, 집과 나무 `ISLE_DECOR`, 구역 이름 `ISLE_SIGNS`, 큰길 `ISLE_ROADS`. 그리기는 `drawCity`를 함께 씁니다 |
+| `sound.js`, `assets/sound/` | 배경 음악 4곡과 효과음 18개. 음악은 `sound.music(이름)`, 효과음은 `ui.js`의 `play(이름)`으로 냅니다. 소리를 고칠 때는 `tools/sound/make.py`의 악보를 바꾸고 `python3 tools/sound/make.py 이름`을 실행합니다. 음악의 길이를 바꾸면 `sound.js`의 `LONG`도 고칩니다 |
 | `people.js` | 마을 사람 규칙. 주민 수, 일하는 건물, 연구로 자라는 단계. 표는 `data.js`의 `JOBS`, `CREW` |
 | `record.js` | 공부 일정, 하루·주간·월간 기록, 다음 목표 |
 | `fight.js` | 친구 대전 장면의 동작 |
