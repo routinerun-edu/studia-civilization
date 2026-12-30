@@ -30,7 +30,7 @@
   // ── 무대 ──
   const introView = () => ({ ...friendView({ tribe: quiz?.tribe || 'hanul', era: 2, town: ['farm', 'well', 'mill', 'library', 'lab', 'hut', 'wall'] }), intro: true });
   const stage = makeStage($('stage'), {
-    frame() { positionSay(); const a = where === 'me' && buddyOf(); if (a) { a.keys = arrows(); if (a.sx != null && (a.keys[0] || a.keys[1])) stage.follow(a.sx, a.sy + 40); } },
+    frame() { positionSay(); if (tour.on && where === 'world' && stage.view.spot) stage.follow(...stage.view.spot('teacher')); const a = where === 'me' && buddyOf(); if (a) { a.keys = arrows(); if (a.sx != null && (a.keys[0] || a.keys[1])) stage.follow(a.sx, a.sy + 40); } },
     // 자리를 고르는 중이면 true를 돌려줘 다른 누르기를 막습니다.
     pick({ u, v }) {
       if (where === 'world') {
@@ -45,7 +45,8 @@
     },
     tap(h, spot) {
       if (!s) return;
-      if (!h) { if (where === 'me' && spot) { play('tap'); sendBuddy(stage.view, spot.u, spot.v); } return; }
+      if (!h) { if (where === 'me' && spot) { play('tap'); walked = true; sendBuddy(stage.view, spot.u, spot.v); } return; }
+      if (tour.on && where === 'me') { if (!placing && spot) { play('tap'); walked = true; sendBuddy(stage.view, spot.u, spot.v); } return; }
       if (h.ask) { h.ask.heard = true; const job = workerOf(h.ask.id); return talk(stage.view.actors.find(a => (a.job || a.role) === job) || pick(stage.view.actors.filter(a => a.role === 'villager')), true); }
       if (h.lot) { tab = 'shop'; shopTab = h.lot === 'guard' ? 'guard' : 'town'; return render(); }
       if (h.a) return talk(h.a, true);
@@ -60,7 +61,7 @@
   // PC에서는 방향키로도 움직입니다.
   const held = new Set(), ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   const arrows = () => [...held].reduce(([x, y], k) => [x + ARROWS[k][0], y + ARROWS[k][1]], [0, 0]);
-  addEventListener('keydown', e => { if (!ARROWS[e.key] || !s || where !== 'me' || tab || placing || !$('modal').hidden || !$('scene').hidden || !$('intro').hidden || e.target.closest?.('input,textarea')) return; e.preventDefault(); held.add(e.key); });
+  addEventListener('keydown', e => { if (!ARROWS[e.key] || !s || where !== 'me' || tab || placing || !$('modal').hidden || !$('scene').hidden || !$('intro').hidden || e.target.closest?.('input,textarea')) return; e.preventDefault(); walked = true; held.add(e.key); });
   addEventListener('keyup', e => held.delete(e.key)); addEventListener('blur', () => held.clear());
   const isFreeFor = (id, x, y) => isFree(placing?.move ? { ...s, town: s.town.filter(b => b !== placing.move) } : s, id, x, y);
   stage.shift = (w, h) => {
@@ -94,7 +95,7 @@
 
   // ── 주민의 이야기 ──
   const NAMES = { ...Object.fromEntries(JOBS.map(j => [j.id, j.name])), water: '물지기', villager: '주민', guest: '친구 조수' };
-  function speak(text, actor, name) { if (!actor) return; speech = { text, actor, until: performance.now() + 6500 }; if (actor.role === 'buddy' && !actor.goal) { actor.route = null; actor.hold = speech.until; } $('say').innerHTML = `<b>${esc(name)}</b>${esc(text)}`; $('say').hidden = false; }
+  function speak(text, actor, name) { if (!actor || tour.on) return; speech = { text, actor, until: performance.now() + 6500 }; if (actor.role === 'buddy' && !actor.goal) { actor.route = null; actor.hold = speech.until; } $('say').innerHTML = `<b>${esc(name)}</b>${esc(text)}`; $('say').hidden = false; }
   function talk(a, tapped) {
     if (tapped) { play('tap'); if (a.paint) act(a, 'hi'); }
     if (where !== 'me') return speak(a.role === 'buddy' ? (where === 'teacher' ? teacherLine() : foeOf(where).line) : a.role === 'guest' ? '이번 주에는 누가 가장 좋은 생각을 할까?' : '어서 오세요, 이웃 문명의 주인님! 천천히 구경하세요.', a, a.role === 'buddy' ? foeOf(where).name : NAMES[a.job || a.role]);
@@ -138,7 +139,7 @@
       <button type="button" class="coin" data-act="coin" aria-label="보유 포인트 ${s.points}">${s.points}P</button>
       ${soundBtn().replace('mute', 'push')}<button type="button" class="icon" data-act="settings" aria-label="설정">${GEAR}</button>`;
     $('side').innerHTML = (s.trial ? `<div class="trial">체험하는 중이에요${btn('nextday', '', '다음 날로')}${btn('endtrial', '', '체험 끝내기')}</div>` : '') + `<button type="button" class="icon push" data-act="zoom" data-id="1.25" aria-label="크게 보기" style="margin-left:auto;font:400 28px var(--title)">+</button><button type="button" class="icon" data-act="zoom" data-id="0.8" aria-label="작게 보기" style="margin-left:auto;font:400 28px var(--title)">−</button>` + (where === 'world' && NEWCOMERS.some(f => !Object.hasOwn(s.world.seat, f.id)) ? `<button type="button" class="invite" data-act="invite">새 친구 불러보기<small>예시 친구가 와요</small></button>` : '');
-    if (tab || placing) $('side').hidden = true;
+    if (tab || placing || tour.on) $('side').hidden = true;
     const left = studyLeft(s).length, flags = Math.max(0, flagsLeft(s));
     $('menu').innerHTML = [['study', '공부', 'tech/writing', left], ['shop', '건설', 'tech/stone'], ['tech', '연구', 'building/lab'], ['world', '월드맵', 'tech/compass', flags], ['duel', '대전', 'tech/guard'], ['cup', '대회', 'tech/shield']]
       .map(([id, name, a, c]) => `<button type="button" data-act="tab" data-id="${id}" aria-pressed="${tab === id || (id === 'world' && where === 'world' && !tab)}">${art(a)}${name}${c ? `<i aria-label="${id === 'world' ? '개척 깃발' : '남은 공부'} ${c}개">${c}</i>` : ''}</button>`).join('');
@@ -154,7 +155,7 @@
     else if (where !== 'me' && where !== 'world' && !tab) {
       const f = byId(PEOPLE, where), h = helpBlock(s, f.id);
       b.innerHTML = `<p>${f.name}의 도시<small>${byId(TRIBES, f.tribe).name}, ${ERAS[f.era].name}</small></p>${btn('help', f.id, h ? '도움 보내기' : '도움 10P 보내기', 'btn', !!h)}${btn('fight', f.id, '대전하기', 'btn', !canFight(s))}${btn('home', '', '내 도시로 가기', 'btn alt')}<small style="flex-basis:100%">${h || '도움을 보내도 내 포인트는 줄지 않아요'}${canFight(s) ? '' : `. 대전은 고대 문명까지 ${ERAS[1].at - s.growth}P 남았어요`}</small>`;
-    } else if (where === 'world' && !tab) {
+    } else if (where === 'world' && !tab && !tour.on) {
       const n = Math.max(0, flagsLeft(s)), v = stage.view, need = `다음 깃발까지 성장 ${toNextFlag(s)}P`;
       b.innerHTML = `<p>${n && v.open.length ? `개척 깃발 ${n}개` : n && v.garden.length ? `꾸미기 깃발 ${n}개` : `내 땅 ${plotsOf(s.world, 'me').length}구역`}<small>${n && v.open.length ? '노란 땅을 눌러 넓혀요' : n && v.garden.length ? '땅을 다 넓혔어요. 이제 내 땅을 꾸며요' : need}</small></p>${n && v.open.length ? btn('explore', '', '알아서 넓히기') : ''}${btn('home', '', '내 도시로 가기', 'btn alt')}`;
     }
@@ -463,7 +464,40 @@
   function enter(state) {
     s = state; quiz = null; tab = null; battle = cup = null; $('intro').hidden = $('scene').hidden = true; $('modal').hidden = true; lastDay = today(s); $('stage').hidden = false; look('me'); newDay(1600);
     setTimeout(() => { if (s && !tab && where === 'me' && $('modal').hidden) talk(stage.view.actors.find(a => a.role === 'buddy')); }, 900);
-    if (!prefs.walk) setTimeout(() => { if (s && !tab && where === 'me' && $('modal').hidden) { prefs.walk = true; store.set(PREF_KEY, prefs); toast(`땅을 누르면 ${byId(TRIBES, s.tribe).buddy}${jong(byId(TRIBES, s.tribe).buddy) ? '이' : ''}가 그곳으로 가요.`); } }, 8000);
+    if (!state.trial && !online.id && prefs.tour != null) startTour(prefs.tour); // 안내를 따라 하다가 새로 고친 아이는 이어서 합니다.
+    if (!prefs.walk) setTimeout(() => { if (s && !tab && where === 'me' && $('modal').hidden && !tour.on) { prefs.walk = true; store.set(PREF_KEY, prefs); toast(`땅을 누르면 ${byId(TRIBES, s.tribe).buddy}${jong(byId(TRIBES, s.tribe).buddy) ? '이' : ''}가 그곳으로 가요.`); } }, 8000);
+  }
+
+  // ── 체험용 따라 하기 ── 아이디 없이 새로 시작했을 때와 첫 화면에서 예시 도시를 체험할 때 나옵니다. 움직임은 tour.js, 말은 data.js의 TOUR입니다.
+  let walked = false;
+  function tourSteps() {
+    const menu = id => `#menu [data-id="${id}"]`, free = () => $('modal').hidden && $('scene').hidden && $('intro').hidden;
+    const house = () => BUILDINGS.find(b => b.zone !== 'guard' && !buildBlock(s, b)), tech = () => TECHS.find(t => techStatus(s, t) === 'open');
+    const shut = () => { if (tab) { tab = null; render(); } }; // 휴대폰에서는 펼친 창이 메뉴를 가리므로 단계마다 닫고 시작합니다.
+    let built = 0, known = 0; // 이 단계를 시작할 때의 건물과 기술 수
+    return [
+      { start() { walked = false; }, done: () => walked, wait: 1600, aim: () => free() && { text: TOUR.walk, free: true } },
+      { start: shut, done: () => doneToday(s).includes('attend'), wait: 1300, aim: () => free() && (tab === 'study' ? { el: '#sheet [data-id="attend"]', text: TOUR.attend } : { el: menu('study'), text: TOUR.study }) },
+      { start() { shut(); built = s.town.length; }, done: () => s.town.length > built || (!placing && !house()), wait: 2600, aim: () => free() && (placing ? { el: '#banner [data-act="autoplace"]', text: TOUR.put, free: true }
+        : tab !== 'shop' ? { el: menu('shop'), text: TOUR.shop } : shopTab !== 'town' ? { el: '#sheet [data-act="shoptab"][data-id="town"]', text: TOUR.town }
+        : { el: `#sheet [data-act="buy"][data-id="${house().id}"]`, text: TOUR.buy.replace('{b}', houseName(house().id)) }) },
+      { start() { shut(); known = s.techs.length; }, done: () => (s.techs.length > known || !tech()) && free(), wait: 300, aim() {
+        if (s.techs.length > known) return null;
+        if (!$('modal').hidden) return $('modal').querySelector('[data-act="learn"]') && { el: '#modal [data-act="learn"]', text: TOUR.learn };
+        return free() && (tab !== 'tech' ? { el: menu('tech'), text: TOUR.tech } : { el: `#sheet [data-act="techinfo"][data-id="${tech().id}"].open`, text: TOUR.pick.replace('{t}', nameOf('tech/' + tech().id)) }); } },
+      { start: shut, done: () => where === 'teacher', wait: 1200, aim: () => free() && (where === 'world' ? { el: '#world [data-id="teacher"]', text: TOUR.isle } : { el: menu('world'), text: TOUR.world }) },
+      { aim: () => free() && { text: TOUR.teacher, next: '알겠어요', free: true } },
+    ];
+  }
+  function startTour(from = 0) {
+    const trial = !!s.trial, keep = i => { if (trial) return; prefs.tour = i; store.set(PREF_KEY, prefs); }, tribe = byId(TRIBES, s.tribe);
+    speech = null; tour.start({ onShow: () => $('toast').classList.remove('on'), steps: tourSteps(), from, face: `assets/buddy/${s.tribe}.webp`, name: tribe.buddy, alive: () => !!s, onStep: keep, onEnd(all) { keep(undefined); if (placing) ACT.cancelplace(); else render(); if (all) endTour(); else toast('궁금하면 조수를 눌러 보세요. 할 일을 알려 줘요.'); } }); render();
+  }
+  function endTour() {
+    tab = null; look('me'); play('win'); joy = true;
+    modal(`${heroArt('buddy/' + s.tribe)}<h2>이제 준비 끝!</h2><ol class="learned"><li>${art('tech/writing')}<span><b>공부</b>하면 포인트를 받아요</span></li><li>${art('building/farm')}<span>포인트로 <b>건설</b>하고 <b>연구</b>해요</span></li><li>${art('tech/compass')}<span>자란 만큼 <b>땅</b>을 넓히고 <b>친구</b>를 만나요</span></li></ol>${s.trial
+      ? `<p class="mid">지금은 산업시대까지 자란 예시 도시예요. 내 문명은 석기시대부터 시작해요.</p><div class="row">${btn('ok', '', '더 둘러보기', 'btn alt')}${btn('endtrial', '', '내 문명 시작하기')}</div>`
+      : `<p class="mid">공부를 하나 마치고 돌아와서 눌러 주세요. 문명이 쑥 자라 있을 거예요!</p><div class="row">${btn('trial', 3, '자란 도시 구경하기', 'btn alt')}${btn('ok', '', '내 문명 키우기')}</div>`}`);
   }
   const start = () => { const saved = cleanState(store.get(online.key())); if (saved) enter(saved); else { s = null; quiz = null; stage.view = introView(); render(); intro('title'); } };
 
@@ -599,14 +633,14 @@
     tribe(id) { quiz.name = $('intro-name').value; quiz.tribe = id; play('tap'); stage.view = introView(); intro(); },
     begin() { play('coin'); quiz.name = $('intro-name').value.trim() || '새싹왕'; draft = FULL_PLAN(); introPlan(); },
     beginplan(id) { play('login'); const n = newState(quiz.tribe, quiz.name); if (id !== 'later') n.plan = makePlan(draft); enter(n);
-      const t = byId(TRIBES, s.tribe); modal(`${heroArt('buddy/' + s.tribe)}<h2>반가워! 나는 ${t.buddy}${jong(t.buddy) ? '이야' : '야'}</h2><p class="mid">“${t.hello}”</p><div class="note">${t.name}이 잃어버린 것은 <b>${t.lost}</b>${jong(t.lost) ? '이에요' : '예요'}. 공부하며 문명을 키워 함께 되찾아요.</div>${btn('hello', '', '같이 시작하기', 'btn wide')}`);
+      const t = byId(TRIBES, s.tribe); modal(`${heroArt('buddy/' + s.tribe)}<h2>반가워! 나는 ${t.buddy}${jong(t.buddy) ? '이야' : '야'}</h2><p class="mid">“${t.hello}”</p><div class="note">${t.name}이 잃어버린 것은 <b>${t.lost}</b>${jong(t.lost) ? '이에요' : '예요'}. 공부하며 문명을 키워 함께 되찾아요.</div>${btn('hello', '', '같이 시작하기', 'btn wide')}`); if (!online.id) startTour();
     },
     plansub(id) { play('tap'); draft[id] = draft[id]?.length ? [] : [0, 1, 2, 3, 4]; drawPlan(); },
     planday(v) { play('tap'); const [id, i] = v.split('|'), d = new Set(draft[id] || []); d.has(+i) ? d.delete(+i) : d.add(+i); draft[id] = [...d].sort(); drawPlan(); },
     editplan: editPlan, saveplan() { const p = makePlan(draft); if (!p) return toast('과목을 하나는 골라 주세요.'); s.plan = p; save(); closeModal(); render(); toast('공부 일정을 정했어요!'); },
     records() { closeModal(); placing = null; stage.place = null; tab = 'log'; if (where !== 'me') look('me'); else render(); }, logtab(id) { logTab = id; play('tap'); $('sheet').querySelector('.body').scrollTop = 0; render(); },
     people: peopleInfo,
-    trial(i) { store.del(TRIAL_KEY); enter(trialState(+i, s?.tribe || quiz?.tribe || 'hanul')); },
+    trial(i) { const first = !s; store.del(TRIAL_KEY); enter(trialState(+i, s?.tribe || quiz?.tribe || 'hanul')); if (first) startTour(); },
     explore() { const k = bestPlot(s); if (k) take(k); }, meetnext: ids => meetInfo(ids.split(',')),
     plant(v) { const [k, id] = v.split('|'); if (!plant(s, k, id)) return; closeModal(); play('build'); save(); refresh(); render(); },
     freeland: () => toast('새 친구가 올 자리예요. 먼저 온 친구도 차지할 수 없어요.'),
