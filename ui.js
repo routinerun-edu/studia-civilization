@@ -448,7 +448,9 @@
     const q = quiz, card = h => { $('intro').innerHTML = `<div class="intro-card">${h}</div>`; };
     if (step === 'title') return card(`<h1>스터디아<small>문명의 시작</small></h1><p>내가 공부한 만큼 자라는 나만의 문명. 주민들이 새로운 문명의 주인님을 기다리고 있어요.</p>${online.id ? `<p class="small">${esc(online.id)} 아이디로 들어왔어요.</p>${btn('quiz', '', '내 종족 찾으러 가기', 'btn wide')}<button type="button" class="link" data-act="logout">다른 아이디로 들어가기</button>` : `${btn('login', '', '내 아이디로 들어가기', 'btn wide')}${btn('quiz', '', '아이디 없이 시작하기', 'btn alt wide')}`}<button type="button" class="link" data-act="trial" data-id="3">산업시대 도시 먼저 체험하기</button>`);
     if (step === 'login') {
-      card(`<h2>내 아이디로 들어가기</h2><p>선생님께 받은 아이디와 비밀번호를 넣어요. 어느 기기에서든 내 문명을 이어서 키울 수 있어요.</p><form id="login"><label class="field">아이디<input id="login-id" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" required></label><label class="field">비밀번호<input id="login-pw" name="password" type="password" autocomplete="current-password" required></label><p id="login-note" role="alert"></p><button class="btn wide">들어가기</button></form><button type="button" class="link" data-act="backtitle">돌아가기</button>`);
+      // 아이디 칸이 type=email인 까닭: 갤럭시 자판이 추천 단어를 만들다가 마지막 글자를 놓치지 않게 합니다.
+      card(`<h2>내 아이디로 들어가기</h2><p>선생님께 받은 아이디와 비밀번호를 넣어요. 어느 기기에서든 내 문명을 이어서 키울 수 있어요.</p><form id="login" novalidate><label class="field">아이디<input id="login-id" type="email" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" required></label><label class="field">비밀번호<input id="login-pw" name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required></label><label class="showpw"><input id="login-show" type="checkbox"> 비밀번호 보기</label><p id="login-note" role="alert"></p><button class="btn wide">들어가기</button></form><button type="button" class="link" data-act="backtitle">돌아가기</button>`);
+      $('login-show').addEventListener('change', e => { $('login-pw').type = e.target.checked ? 'text' : 'password'; });
       return $('login-id').focus({ preventScroll: true });
     }
     if (q.n < QUIZ.length) return card(`<p class="small">${q.n + 1} / ${QUIZ.length} 정답은 없어요. 마음 가는 대로 골라요</p>${bar(q.n / QUIZ.length * 100)}<h2>${QUIZ[q.n].q}</h2><div class="answers">${QUIZ[q.n].a.map((a, i) => btn('answer', i, a[0], '')).join('')}</div>`);
@@ -504,6 +506,8 @@
   addEventListener('submit', async e => {
     if (e.target.id !== 'login') return;
     e.preventDefault(); const b = e.target.querySelector('button'), note = $('login-note'); if (b.disabled) return;
+    if (!/^[a-z0-9]{3,20}$/i.test($('login-id').value.trim())) { note.textContent = '아이디는 영어와 숫자예요. 자판이 한글인지, 빠진 글자가 없는지 봐 주세요.'; return $('login-id').focus(); }
+    if (!$('login-pw').value) { note.textContent = '비밀번호를 넣어 주세요.'; return $('login-pw').focus(); }
     b.disabled = true; note.textContent = '들어가는 중이에요.';
     try {
       const r = await online.login($('login-id').value, $('login-pw').value); play('era');
